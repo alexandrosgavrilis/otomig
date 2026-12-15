@@ -928,8 +928,41 @@ export const AUDIO = {
   EFFECTS: 0.6,
   /** The quiet loop for the mode of the selected line. */
   LOOPS: 0.35,
-  /** The menu music, its file levelled to −20 LUFS, as a volume 0..1. */
+  /**
+   * The music, as a volume 0..1: the menu track, levelled to −20 LUFS in its
+   * file, and the soundtrack, brought to the same by each song's gain.
+   */
   MUSIC: 0.3,
+
+  /**
+   * The soundtrack in a game (ui/soundtrack.js), served from its own site so
+   * this repository stays small (HANDOFF.md §36). The first address that
+   * answers wins: a local build from tools/build-music.js, then the
+   * published one.
+   */
+  SOUNDTRACK_URLS: ['music/soundtrack/', 'https://alexandrosgavrilis.github.io/otomig-music/'],
+  /**
+   * How much transport the region gets, as the share of all its residents'
+   * trips that the network serves (DemandModel.servedShare): per head, so a
+   * few lines can fill a small town and barely start a city. Silence until a
+   * line serves anyone (an ambient sound may go there one day), then a
+   * bassline; the instruments from the first share here, the full tracks —
+   * some of which play only then — from the second (Alex, Dec 15 2026).
+   */
+  MUSIC_INSTRUMENTS_AT: 0.1,
+  MUSIC_FULL_AT: 0.25,
+  /**
+   * Falling back takes the share dropping below this fraction of a tier's
+   * threshold, so one bad day does not drop the music; and it waits for the
+   * song to end, where rising steps up mid-song.
+   */
+  MUSIC_STEP_DOWN: 0.8,
+  /** Seconds a mid-song step up takes to blend into the fuller version. */
+  MUSIC_CROSSFADE_S: 2,
+  /** Seconds of quiet between songs. */
+  MUSIC_GAP_S: 2,
+  /** The next song is downloaded this many seconds before the current one ends. */
+  MUSIC_PREFETCH_S: 30,
   /** Seconds a loop takes to fade in or out. */
   LOOP_FADE_S: 0.6,
   /** The same sound twice within this many seconds plays once. */

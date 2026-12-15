@@ -18,7 +18,7 @@
  * Nothing here touches the DOM, so the Node suite tests it.
  */
 
-import { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD } from '../config.js';
+import { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO } from '../config.js';
 import { Clock } from './clock.js';
 
 /**
@@ -27,7 +27,7 @@ import { Clock } from './clock.js';
  *   demand   the pair table and catchments
  *   network  interchanges, then everything downstream of the network
  */
-const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD };
+const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD, AUDIO };
 
 /**
  * Every tunable, grouped for the panel. `scale` and `unit` only change how a
@@ -72,6 +72,11 @@ export const TUNABLES = [
   { group: 'intercity', path: 'INTERCITY.INTERVAL_SIM_S', min: 300, max: 14400, step: 300, scale: 1 / 60, unit: 'min', affects: 'live' },
   { group: 'intercity', path: 'INTERCITY.PASSENGERS_PER_CALL', min: 0, max: 1000, step: 10, affects: 'live' },
   { group: 'intercity', path: 'INTERCITY.DROP_FRACTION', min: 0, max: 1, step: 0.05, scale: 100, unit: '%', affects: 'live' },
+
+  // Read by the soundtrack every tick, against "Trips served" below.
+  { group: 'music', path: 'AUDIO.MUSIC_INSTRUMENTS_AT', min: 0, max: 0.5, step: 0.005, scale: 100, unit: '%', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_FULL_AT', min: 0, max: 0.8, step: 0.005, scale: 100, unit: '%', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC', min: 0, max: 1, step: 0.05, affects: 'live' },
 ];
 
 /**
@@ -241,5 +246,6 @@ export function readout(game) {
     unhappyPairs,
     meanUnhappySatisfaction: unhappyPairs ? satisfactionSum / unhappyPairs : 1,
     coverage: game.demand.coverageFraction(),
+    servedShare: game.demand.servedShare(),
   };
 }

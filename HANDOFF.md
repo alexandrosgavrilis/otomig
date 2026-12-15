@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 15, 2026 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -24,6 +24,7 @@ The region comes out identical — same 51,700 buildings and 502,376 residents f
 | | |
 | --- | --- |
 | **Next** | **Alex's play-test.** Open the tuning panel with **`**, change what feels wrong, press *Copy changes* and hand the list over; it becomes the new defaults in [config.js](config.js). The questions most worth answering are in §15. After that: bug fixes and the spec's polish list (side-by-side offsets for shared track, performance, small UX fixes). |
+| **Done, Dec 15** | The soundtrack (§36): silence, bassline, instruments, full tracks, by trips served per head; its own repository on Pages; `npm run music`. **Its thresholds are measured on the fixture only** — the real-region check (Lefkada, central Athens) is still to do. |
 | **Done, Oct 16 (evening)** | Phase 5 (§11), Phase 6 with intercity (§14), the tuning panel (§15). |
 | **Done, Oct 17** | Alex's first play-test list, all 14 items (§18): contour specks gone and the sea from OSM's coastline; a steady heat map that ignores unserved stops; vehicles facing their way; a day bar; bulldozing a stop at a time; undo and Finish buttons for touch; dragging stops; Patras's narrow-gauge railway; request stops; flows per stop; buildings far from roads make no demand; one-way streets. **Regions imported before this are re-fetched once when next chosen.** |
 | **Done, Oct 16 (night)** | Capacity counted in people; the dot sized to cap what is drawn at ~200; the legend; timetable-aware waiting; the Flows layer; which clock each number uses (§16). Ferry groundwork (§17). |
@@ -89,8 +90,8 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 774 logic assertions, plain Node, no dependencies
-npm run test:browser                # 196 assertions in real Chromium via Playwright
+npm test                            # 801 logic assertions, plain Node, no dependencies
+npm run test:browser                # 201 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 24 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -1176,3 +1177,57 @@ After Alex's sketch. The game now opens on a title screen ([ui/main-menu.js](ui/
 
 The browser suite starts at the main menu (scene drawn and moving, music wanted, Settings and Load cards) and goes through PLAY; the live test clicks PLAY too (not run this session: it hits the live services).
 
+
+## 36. The soundtrack, and where it lives — Dec 15 2026
+
+Alex found eighteen tracks on Newgrounds and split eleven of them into stems — a bassline, and the bassline with the instruments — wherever the licence allows derivatives. The originals are in `music/originals/OSTfunky/` (out of git), one folder per tier: `bassline-only`, `bassline+instruments`, `full`. A file's folder is its tier, so a whole track in `bassline+instruments/` plays only in the middle tier, and the four whole tracks in `full/` play **only when things are intense — a reward, on purpose** (Alex).
+
+**How it plays** ([ui/soundtrack.js](ui/soundtrack.js)):
+
+- **What it listens to:** `DemandModel.servedShare()` — the trips a day the network serves over the trips a day the whole region makes (every resident × `TRIPS_PER_RESIDENT`, reached by a stop or not). Per head by construction: twice the people with the same network is the same share (a test holds it), so a few lines can fill a small town and barely start Athens. It counts only what the network connects, so it rewards joining places up over scattering stops, and it falls with satisfaction and a dearer fare. Alex's choice; if it does not feel right in play, we look for another.
+- **Tiers:** silence until a line serves anyone — **Alex's decision for now; an ambient track or sound may go there in future** — then the bassline, the instruments from `AUDIO.MUSIC_INSTRUMENTS_AT` (10%), the full tracks from `AUDIO.MUSIC_FULL_AT` (25%). Both, and the music volume, are on the ` panel under *Music*, and its readout shows *Trips served, of the region's*.
+- **Rising steps up mid-song:** the same song's fullest version the tier allows, started on the same sample and blended in over 2 s — the stems are aligned to the sample with their full mixes (cross-correlated: 0 ms, in ffmpeg and in Chromium's own decoder). **Falling waits for the song to end**, and needs the share below 80% of the threshold, so a bad day does not drop the music.
+- **Songs:** each tier's playlist is the songs with a file in it; none of the last three again. 2 s between songs; the next one is fetched 30 s before the current ends, and the first bassline as soon as a game starts — a buffer decodes only once the whole file is in, so without that the first line would open to a download instead of music.
+- **Web Audio buffers, not an `<audio>` element** like the menu's, because only a decoded buffer starts on the exact sample a step up needs. The cost is memory: about 70 MB for a three-minute song decoded, twice that during a 2 s blend. Only the playing song is ever decoded.
+- **Mute music** covers it, from either menu: [ui/audio-settings.js](ui/audio-settings.js) now tells listeners when a switch changes.
+
+**The thresholds are measured on the fixture only** (a 42,000-resident town; `tools/probe-balance.js` now prints the share):
+
+| network | served share |
+| --- | --- |
+| one 5-stop line | 5% |
+| 2–8 short lines that share no stop | 5–7% (each its own island) |
+| 4 lines of 8 stops | 11% |
+| one 12-stop line through the centre | 17.5% |
+| two long lines that meet, 77% of residents covered | 35% |
+
+So on a town that size the bassline comes with the first line, one real line brings the instruments, and a joined-up network earns the full tracks. **To do:** the same on real regions. Overpass was at capacity all evening (502, "all query workers are busy"), so no snapshot could be taken. Next time: `node tools/import-region.js 20.7085 38.83 6 lefkada.json` and a 5 km central Athens, then `probe-balance.js` on each. Expect Athens to need far more transport for the same tier — that is the point.
+
+### Where the music lives
+
+**In its own public repository, [otomig-music](https://github.com/alexandrosgavrilis/otomig-music), served by GitHub Pages at `https://alexandrosgavrilis.github.io/otomig-music/`.** 105 minutes of audio is 97 MB of mp3, against 14 MB for this repository's entire history, and every re-encode would add another copy to it forever. Pages allows 1 GB a site and about 100 GB a month, sends `Access-Control-Allow-Origin: *` (the game fetches across origins), and a player only ever downloads the song playing, about 1 MB a minute. It also keeps the music's licences apart from the code.
+
+`AUDIO.SOUNDTRACK_URLS` tries `music/soundtrack/` first — a clone of that repository, ignored by git — then the published site. So a fresh build is heard locally before it is published, and the game has music offline.
+
+**To change the soundtrack:**
+
+1. Put the originals in the tier folders, each name starting with its Newgrounds id.
+2. Add the song to [music/soundtrack.json](music/soundtrack.json): id, artist, title as Newgrounds shows it, licence code.
+3. `npm run music` ([tools/build-music.js](tools/build-music.js)) encodes what changed into `music/soundtrack/` (128 kbps **constant** bitrate, so a time is the same time in every version), and writes `manifest.json`, `ATTRIBUTION.md` and the README there. It refuses stems of a no-derivatives track.
+4. Listen in the game, then `npm run music -- --publish` commits and pushes; Pages updates in a minute or two.
+
+**Nothing is levelled in the files.** Each song's loudness is measured on its fullest version, and the manifest carries one gain bringing it to −20 LUFS — the menu track's level — applied to all its versions. So a bassline stays as much quieter than its full mix as it really is — 1–7 dB here, except *Found in August*'s, which is 2 dB louder — the music mostly grows louder as it escalates, and a no-derivatives track leaves the build re-encoded but otherwise as published.
+
+**Uploading from this machine is slow** — about 85 KB/s — and a push that runs much past a minute gets HTTP 408 from GitHub, whatever `http.postBuffer` or `http.version` say: 15 MB never went, 5 MB about half the time. The first publish went up one file per commit, with retries. If `--publish` ever fails on a big change, push it commit by commit the same way. (Downloads are fine: a 3 MB track arrives in under 3 s.)
+
+**Played end to end from the published site** (the local build hidden): the manifest and a bassline came from GitHub Pages, and the music started 1.2 s after the first line was drawn.
+
+**Credits, checked against every Newgrounds page:** the licences are as in Alex's `Attribution.txt` except *cooltown official anthem*, which is **CC BY-ND 3.0**, not BY-NC-ND. Titles are as Newgrounds has them (*Store hours ended lightyears ago!*, *Krupinkin - Groove Revival*). Newgrounds marks them all as allowed in web-based games. Alex removed the stems of *Store hours* (BY-ND, marked ++ by mistake) and re-exported *Free Bass Loops*' bass+instruments, which had been a copy of *Found in August*'s.
+
+### Found along the way
+
+- **OTOMIG has never been deployed.** Its repository has no Pages site and no deployment history; it is played with `npm start`. Alex's two other public repositories, *contract-whist* and *restaurant*, are on Pages — probably what was remembered.
+- **`tools/import-region.js` had not clicked PLAY since §35**, so it waited forever for the place picker. Fixed.
+- **Not fixed:** if starting a game throws, the new-game screen's error box crashes too — the screen is already gone — and the real error is hidden behind "Cannot set properties of null (setting 'hidden')". A temporary `console.error` in that catch in [ui/new-game.js](ui/new-game.js) shows it.
+
+Tests: [tests/music.js](tests/music.js) (27: the share, per head; the tiers and their step-down; picking; the panel; the credits) and five browser checks against a stand-in soundtrack — silent before a line, a bassline once one runs, the same song stepping up in place, and Mute music stopping and restarting it.

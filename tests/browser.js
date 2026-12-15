@@ -75,6 +75,19 @@ page.on('console', (message) => {
 });
 page.on('pageerror', (error) => pageErrors.push(String(error)));
 
+// The soundtrack: a stand-in site whose songs are a sound effect, so the suite
+// needs neither the published soundtrack nor a local build of it (which may
+// well be on this machine). One song plays in every tier; one only in the top.
+const TEST_SOUNDTRACK = {
+  songs: [
+    { id: 1, title: 'Layered', artist: 'test', gainDb: 0, seconds: 49, tiers: { 1: 'tracks/a.bass.mp3', 2: 'tracks/a.inst.mp3', 3: 'tracks/a.mp3' } },
+    { id: 2, title: 'Reward', artist: 'test', gainDb: 0, seconds: 49, tiers: { 3: 'tracks/b.mp3' } },
+  ],
+};
+await page.route(/(music\/soundtrack|otomig-music)\/manifest\.json$/, (route) => route.fulfill({ json: TEST_SOUNDTRACK }));
+await page.route(/(music\/soundtrack|otomig-music)\/tracks\/[^/]+\.mp3$/,
+  (route) => route.fulfill({ path: join(ROOT, 'soundfx', 'loop-tram.mp3') }));
+
 try {
   // ─── Main menu ────────────────────────────────────────────────────────────
   await page.goto(BASE, { waitUntil: 'load' });
@@ -114,7 +127,9 @@ try {
   await page.click('#mm-music');
   await page.click('#mm-settings-card [data-back]');
   await page.click('#mm-load');
-  check('Load says when nothing is saved yet', await page.isVisible('#mm-no-saves'));
+  // The list fills from IndexedDB a moment after the click.
+  check('Load says when nothing is saved yet', await page.waitForSelector('#mm-no-saves', { state: 'visible', timeout: 5000 })
+    .then(() => true, () => false));
   await page.click('#mm-load-card [data-back]');
   check('…and Back returns to the three buttons', await page.isVisible('#mm-play'));
 
@@ -173,6 +188,12 @@ try {
     !(await page.textContent('.attribution')).includes('Overture'));
   check('no empty panel sits in the corner before anything is selected',
     await page.evaluate(() => !document.querySelector('.panel')?.checkVisibility()));
+  {
+    await page.waitForTimeout(300);
+    const music = await page.evaluate(() => window.otomig.soundtrack.state);
+    check('the soundtrack is silent until a line serves anyone',
+      music.manifest && music.tier === 0 && music.song === null && music.share === 0, JSON.stringify(music));
+  }
 
   const info = await page.evaluate(() => {
     const { region, map, overlay } = window.otomig;
@@ -1312,6 +1333,31 @@ try {
     check('…placing stops and finishing a new bus line are heard',
       sound.played.includes('stop') && sound.played.includes('new-line-bus'), JSON.stringify(sound.played));
     check('…and the selected bus line plays its loop', sound.loop === 'bus', JSON.stringify(sound.loop));
+
+    // The soundtrack: a running line starts a bassline; passing the
+    // thresholds steps the same song up where it is.
+    await page.waitForFunction(() => window.otomig.soundtrack.state.song !== null, null, { timeout: 10000 })
+      .catch(() => {});
+    const bassline = await page.evaluate(() => window.otomig.soundtrack.state);
+    check('with a line running, the soundtrack plays a bassline',
+      bassline.share > 0 && bassline.tier === 1 && bassline.song === 1 && bassline.version === 1, JSON.stringify(bassline));
+    await page.evaluate(async () => {
+      const { setTunable } = await import('/sim/tuning.js');
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_INSTRUMENTS_AT', 0.0001);
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_AT', 0.0002);
+    });
+    await page.waitForFunction(() => window.otomig.soundtrack.state.version === 3, null, { timeout: 10000 })
+      .catch(() => {});
+    const stepped = await page.evaluate(() => window.otomig.soundtrack.state);
+    check('…and past the thresholds the same song steps up to its full version, carrying on where it was',
+      stepped.tier === 3 && stepped.song === 1 && stepped.version === 3 && stepped.position > bassline.position,
+      JSON.stringify(stepped));
+    await page.evaluate(async () => {
+      const { setTunable, defaultOf } = await import('/sim/tuning.js');
+      for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT']) {
+        setTunable(window.otomig.game, path, defaultOf(path));
+      }
+    });
     check('with a line selected, hovering beside it shows where a stop would go', hovering);
     check('…and a click there inserts the stop into the line', inserted.stops === 3 && inserted.selected,
       JSON.stringify(inserted));
@@ -1606,8 +1652,12 @@ try {
     check('the in-game menu mutes the music too, remembered',
       await page.evaluate(() => JSON.parse(localStorage.getItem('otomig.audio') || '{}').musicMuted === true
         && /Unmute music/.test(document.getElementById('s-music').textContent)));
+    check('…which stops the soundtrack', await page.evaluate(() => window.otomig.soundtrack.state.song === null));
     await page.click('#s-menu');
     await page.click('#s-music');
+    await page.waitForFunction(() => window.otomig.soundtrack.state.song !== null, null, { timeout: 10000 })
+      .catch(() => {});
+    check('…and unmuting starts it again', await page.evaluate(() => window.otomig.soundtrack.state.song !== null));
 
     const before = await page.evaluate(() => window.otomig.game.network.lines.size);
     await page.click('#s-menu');

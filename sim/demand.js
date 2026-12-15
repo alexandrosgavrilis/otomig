@@ -55,6 +55,8 @@ export class DemandModel {
      * @type {Map<string, number>}
      */
     this.pairRate = new Map();
+    /** Trips a day the pair table carries, summed over it. See `servedShare`. */
+    this.servedTripsPerDay = 0;
     /**
      * People banked toward the next dot, for the whole network at once. See
      * `spawn`. Rebuilt with the pair table: its cumulative rates and keys.
@@ -116,6 +118,7 @@ export class DemandModel {
   scaleResidents(month) {
     const factor = residentsFactor(this.region.meta) * seasonalMultiplier(this.region.meta, month);
     this.residents = this.region.demand.residents.map((value) => value * factor);
+    this.residentsTotal = this.residents.reduce((sum, value) => sum + value, 0);
   }
 
   /**
@@ -214,6 +217,7 @@ export class DemandModel {
     this.spawnTable = null;
     this.connected = new Set();
     this.sortedFlows = null;
+    this.servedTripsPerDay = 0;
     const stops = [...this.network.stops.values()];
     if (stops.length < 2) return;
 
@@ -261,6 +265,7 @@ export class DemandModel {
         const share = weight / totalWeight;
         const satisfaction = this.satisfaction.get(key) ?? 1;
         const perDay = tripsPerDay * share * satisfaction * fareFactor;
+        this.servedTripsPerDay += perDay;
 
         /*
          * Convert a daily trip count into the true average spawn rate per sim
@@ -510,6 +515,20 @@ export class DemandModel {
       if (this.catchment.has(i)) covered += residents[i];
     }
     return total > 0 ? covered / total : 0;
+  }
+
+  /**
+   * The trips a day the network serves, over the trips a day the whole
+   * region makes — every resident's, reached by a stop or not. Per head by
+   * construction, so a few lines can fill a small town's share and barely
+   * touch a city's. It counts only what the network connects, so it grows
+   * with places joined up rather than stops scattered, and falls with
+   * satisfaction and a higher fare. What the music listens to (Alex, Dec 15
+   * 2026). Changes only when the pair table is rebuilt.
+   */
+  servedShare() {
+    const potential = this.residentsTotal * DEMAND.TRIPS_PER_RESIDENT;
+    return potential > 0 ? this.servedTripsPerDay / potential : 0;
   }
 
   toJSON() {

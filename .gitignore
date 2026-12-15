@@ -12,3 +12,5 @@ tests/screenshots/
 # Uncompressed source recordings; the game uses the mp3s beside them.
 soundfx/originals/
 music/originals/
+# The soundtrack site: its own repository (otomig-music), built by tools/build-music.js.
+music/soundtrack/

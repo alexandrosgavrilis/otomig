@@ -22,6 +22,7 @@ node tools/probe-railtest.js       # where to test Phase 4: live rail, few build
 node tools/probe-model-joined.js 4 # the demand grid, both sources
 node tools/import-region.js 23.47 37.505 6 /tmp/poros.json   # snapshot a real region, once
 node tools/probe-balance.js /tmp/poros.json tourist hard 2 1 # a year of money, offline
+npm run music                      # build the soundtrack site, not a probe (HANDOFF.md §36)
 ```
 
 `probe-balance.js` is the odd one out: it is offline and takes a snapshot

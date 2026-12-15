@@ -26,6 +26,7 @@ import { mountToolbar, wireMapInteraction } from './ui/toolbar.js';
 import { mountPanels } from './ui/panels.js';
 import { mountTuning } from './ui/tuning.js';
 import { mountSound } from './ui/sound.js';
+import { mountSoundtrack } from './ui/soundtrack.js';
 import { playMenuMusic, stopMenuMusic, setMusicMuted } from './ui/music.js';
 import { loadAudioSettings } from './ui/audio-settings.js';
 import { mountMainMenu } from './ui/main-menu.js';
@@ -119,6 +120,7 @@ function startGame(region, loaded = null) {
   const map = createMap(document.getElementById('map'), region, game.frame);
   const hud = mountHud(document.getElementById('hud'), game);
   const sound = mountSound(game, { signal: shutdown.signal });
+  const soundtrack = mountSoundtrack(game, { signal: shutdown.signal });
   const legend = mountLegend(document.getElementById('legend'), game);
   const panels = mountPanels(document.getElementById('panels'), game, {
     onChange: () => hud.update(),
@@ -168,7 +170,7 @@ function startGame(region, loaded = null) {
     // when the player is not panning.
     game.onTick(() => overlay.draw());
 
-    window.otomig = { game, region, map, overlay, sound, frame: game.frame };
+    window.otomig = { game, region, map, overlay, sound, soundtrack, frame: game.frame };
   });
 
   wireSaveButtons(game, regionKey, panels, hud);

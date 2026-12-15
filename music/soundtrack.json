@@ -1,0 +1,23 @@
+{
+  "comment": "The in-game soundtrack's credits, one entry per song, keyed by its Newgrounds audio id (the number its file names start with). Titles and licences as Newgrounds shows them, checked Dec 15 2026. tools/build-music.js joins these with the files in music/originals/OSTfunky/ and writes the soundtrack site; see HANDOFF.md section 36.",
+  "songs": [
+    { "id": 1125216, "artist": "Father-of-Death", "title": "Funky Basslines", "licence": "BY" },
+    { "id": 1209811, "artist": "BusanBlack", "title": "Shady", "licence": "BY-SA" },
+    { "id": 1101905, "artist": "Jumbs", "title": "Raspberry Jamuary", "licence": "BY-NC-ND" },
+    { "id": 1154045, "artist": "Dry", "title": "Found in August", "licence": "BY-SA" },
+    { "id": 1438091, "artist": "Dry", "title": "Shin Glim Tensei (Challenge Room)", "licence": "BY-NC-ND" },
+    { "id": 1331258, "artist": "Dry", "title": "Memory (DEMO)", "licence": "BY-NC-SA" },
+    { "id": 1193555, "artist": "Dry", "title": "Reference", "licence": "BY-SA" },
+    { "id": 1291998, "artist": "Dry", "title": "Refresher", "licence": "BY-NC-SA" },
+    { "id": 1420317, "artist": "Sunkageddon", "title": "bassolas", "licence": "BY-NC-ND" },
+    { "id": 1396249, "artist": "iamwizard", "title": "iamwizard! - cooltown official anthem (Pawncast OST)", "licence": "BY-ND" },
+    { "id": 1334654, "artist": "DJpicklefingers", "title": "Store hours ended lightyears ago!", "licence": "BY-ND" },
+    { "id": 1302561, "artist": "sorohanro", "title": "Free Bass Loops Bb pack demo", "licence": "BY" },
+    { "id": 1299730, "artist": "Krupinkin", "title": "Krupinkin - Groove Revival", "licence": "BY-SA" },
+    { "id": 943011, "artist": "nonomino", "title": "Future Funky", "licence": "BY-NC-SA" },
+    { "id": 1157762, "artist": "Waterflame", "title": "-High Road-", "licence": "BY-NC-SA" },
+    { "id": 837485, "artist": "Surkol", "title": "+34", "licence": "BY-NC-SA" },
+    { "id": 961510, "artist": "LemKuuja", "title": "The Nastiest", "licence": "BY-NC" },
+    { "id": 911768, "artist": "ZeroMasaru", "title": "Grilled Cheese", "licence": "BY-NC-ND" }
+  ]
+}

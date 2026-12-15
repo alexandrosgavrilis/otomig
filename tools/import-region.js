@@ -55,6 +55,8 @@ page.on('pageerror', (error) => errors.push(String(error)));
 
 try {
   await page.goto(BASE);
+  // The main menu first; PLAY goes on to choosing a place.
+  await page.click('#mm-play', { timeout: 30000 });
   await page.waitForFunction(() => window.otomigNewGame?.map?.loaded?.(), null, { timeout: 30000 });
   await page.evaluate(([x, y, size]) => {
     window.otomigNewGame.map.jumpTo({ center: [x, y], zoom: 11.5 });

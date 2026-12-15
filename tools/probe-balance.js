@@ -87,7 +87,8 @@ game.demand.refreshIfNeeded(game.clock, game.economy.fareMultiplier);
 const lines = [...game.network.lines.values()];
 console.log(`built: ${lines.map((l) => `${l.stops.length} stops/${l.vehicles.length} bus/`
   + `${(l.lengthM / 1000).toFixed(1)} km`).join(', ')}; left ${formatMoney(game.economy.balance)}; `
-  + `coverage ${Math.round(game.demand.coverageFraction() * 100)}%`);
+  + `coverage ${Math.round(game.demand.coverageFraction() * 100)}%, `
+  + `trips served ${(game.demand.servedShare() * 100).toFixed(1)}% of the region's`);
 
 game.clock.setSpeedIndex(3);
 const step = CLOCK.TICK_MS / 1000;

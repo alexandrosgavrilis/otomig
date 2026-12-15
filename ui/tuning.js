@@ -164,6 +164,7 @@ export function mountTuning(root, badgeSlot, game) {
       tripsPerDay: (v) => Math.round(v).toLocaleString(),
       meanUnhappySatisfaction: (v) => v.toFixed(2),
       coverage: (v) => `${Math.round(v * 100)}%`,
+      servedShare: (v) => `${(v * 100).toFixed(1)}%`,
     };
     for (const element of panel.querySelectorAll('[data-readout]')) {
       const key = element.dataset.readout;

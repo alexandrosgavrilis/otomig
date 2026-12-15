@@ -303,6 +303,7 @@ export const STRINGS = {
       patience: 'Patience and satisfaction',
       money: 'Money',
       intercity: 'Intercity',
+      music: 'Music',
       live: 'Right now',
     },
     labels: {
@@ -335,6 +336,9 @@ export const STRINGS = {
       'INTERCITY.INTERVAL_SIM_S': 'Time between calls',
       'INTERCITY.PASSENGERS_PER_CALL': 'Passengers aboard',
       'INTERCITY.DROP_FRACTION': 'Share who get off',
+      'AUDIO.MUSIC_INSTRUMENTS_AT': 'Instruments from trips served',
+      'AUDIO.MUSIC_FULL_AT': 'Full tracks from trips served',
+      'AUDIO.MUSIC': 'Music volume',
     },
     readout: {
       tripsPerDay: 'Expected trips per day',
@@ -347,6 +351,7 @@ export const STRINGS = {
       unhappyPairs: 'Pairs below full satisfaction',
       meanUnhappySatisfaction: '…their mean satisfaction',
       coverage: 'Residents covered',
+      servedShare: 'Trips served, of the region\'s',
     },
   },
 
