@@ -93,6 +93,8 @@ try {
 
   // ── 1. the app loads ───────────────────────────────────────────────────
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  // The main menu first; PLAY goes on to choosing a place.
+  await page.click('#mm-play', { timeout: 30000 });
   await page.waitForSelector('#ng-import', { timeout: 30000 });
   check('new-game screen renders', true);
 
@@ -274,6 +276,7 @@ try {
 
   const reloadStart = Date.now();
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.click('#mm-play', { timeout: 30000 });
   await page.waitForSelector('#ng-cached-wrap:not([hidden]) #ng-cached li', { timeout: 30000 });
   check('the imported region is offered from cache on reload', true);
 

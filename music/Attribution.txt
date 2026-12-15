@@ -1,0 +1,8 @@
+"Hot Skates" by Dry, from Newgrounds.com
+License: Attribution-NonCommercial-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0)
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+
+menu.mp3 is the original, re-encoded to 128 kbps and levelled to -20 LUFS for
+the game's main menu. Under the share-alike term this re-encoding is shared
+under the same licence. Non-commercial only: it would have to be replaced if
+the game were ever sold. The original is kept out of the repository.

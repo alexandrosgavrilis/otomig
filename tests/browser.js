@@ -76,9 +76,52 @@ page.on('console', (message) => {
 page.on('pageerror', (error) => pageErrors.push(String(error)));
 
 try {
-  // ─── New-game screen ──────────────────────────────────────────────────────
+  // ─── Main menu ────────────────────────────────────────────────────────────
   await page.goto(BASE, { waitUntil: 'load' });
+  await page.waitForSelector('#mm-play', { timeout: 10000 });
+  await page.waitForTimeout(800);
+  const menu = await page.evaluate(async () => {
+    const img = document.querySelector('.mm-logo');
+    if (img && !img.complete) await new Promise((resolve) => { img.onload = img.onerror = resolve; });
+    // The scene: lines in colour, not just a blank page. Sample for saturated pixels.
+    const canvas = document.getElementById('mm-scene');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let coloured = 0;
+    for (let i = 0; i < data.length; i += 4 * 53) {
+      if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 80) coloured++;
+    }
+    return { logo: img?.naturalWidth || 0, coloured, music: window.otomigMenu.musicState().wanted };
+  });
+  await page.screenshot({ path: join(SHOTS, '0-main-menu.png') });
+  check('the main menu opens, with the logo and a live network drawn behind it',
+    menu.logo > 0 && menu.coloured > 50, JSON.stringify(menu));
+  check('…and its music wanted, to start at the first click', menu.music);
+  const moved = await page.evaluate(() => new Promise((resolve) => {
+    const canvas = document.getElementById('mm-scene');
+    const before = canvas.toDataURL();
+    setTimeout(() => resolve(canvas.toDataURL() !== before), 600);
+  }));
+  check('…the network on it moving', moved);
+
+  await page.click('#mm-settings');
+  await page.click('#mm-music');
+  const musicOff = await page.evaluate(() => ({
+    label: document.getElementById('mm-music').textContent,
+    remembered: JSON.parse(localStorage.getItem('otomig.audio') || '{}').musicMuted,
+  }));
+  check('Settings mutes the music, remembered, the button now saying Unmute',
+    musicOff.remembered === true && /Unmute music/.test(musicOff.label), JSON.stringify(musicOff));
+  await page.click('#mm-music');
+  await page.click('#mm-settings-card [data-back]');
+  await page.click('#mm-load');
+  check('Load says when nothing is saved yet', await page.isVisible('#mm-no-saves'));
+  await page.click('#mm-load-card [data-back]');
+  check('…and Back returns to the three buttons', await page.isVisible('#mm-play'));
+
+  // ─── New-game screen ──────────────────────────────────────────────────────
+  await page.click('#mm-play');
   await page.waitForSelector('.ng-panel', { timeout: 10000 });
+  check('PLAY goes on to choosing a place, with a way back', await page.isVisible('#ng-back'));
 
   check('new-game screen mounts', await page.isVisible('.ng-panel'));
   // The title is the logo now; it must actually load, and still say OTOMIG.
@@ -1500,8 +1543,8 @@ try {
     const otherErrors = [];
     other.on('pageerror', (error) => otherErrors.push(String(error)));
     await other.goto(BASE, { waitUntil: 'load' });
-    await other.waitForSelector('.ng-panel', { timeout: 10000 });
-    await other.setInputFiles('#ng-file', filePath);
+    await other.waitForSelector('#mm-play', { timeout: 10000 });
+    await other.setInputFiles('#mm-file', filePath);
     await other.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
     await other.waitForTimeout(300);
     const elsewhere = await other.evaluate(() => {
@@ -1527,9 +1570,10 @@ try {
     await other.evaluate(() => document.getElementById('s-save').click());
     await other.waitForTimeout(400);
     await other.reload({ waitUntil: 'load' });
-    await other.waitForSelector('#ng-continue li', { timeout: 10000 });
+    await other.click('#mm-load');
+    await other.waitForSelector('#mm-continue li', { timeout: 10000 });
     await other.screenshot({ path: join(SHOTS, '18-continue.png') });
-    await other.click('#ng-continue li');
+    await other.click('#mm-continue li');
     await other.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
     const continued = await other.evaluate(() => window.otomig.game.network.lines.size);
     check('the start screen offers Continue, which picks the game up again',
@@ -1559,8 +1603,8 @@ try {
     await page.click('#s-audio');
     await page.click('#s-menu');
     await page.click('#s-music');
-    check('the music switch is there for when there is music',
-      await page.evaluate(() => window.otomig.sound.musicMuted
+    check('the in-game menu mutes the music too, remembered',
+      await page.evaluate(() => JSON.parse(localStorage.getItem('otomig.audio') || '{}').musicMuted === true
         && /Unmute music/.test(document.getElementById('s-music').textContent)));
     await page.click('#s-menu');
     await page.click('#s-music');
@@ -1568,10 +1612,13 @@ try {
     const before = await page.evaluate(() => window.otomig.game.network.lines.size);
     await page.click('#s-menu');
     await page.click('#s-main-menu');
-    await page.waitForSelector('.ng-panel', { timeout: 10000 });
-    await page.waitForSelector('#ng-continue li', { timeout: 10000 });
-    await page.click('#ng-continue li');
+    await page.waitForSelector('#mm-play', { timeout: 10000 });
+    await page.click('#mm-load');
+    await page.waitForSelector('#mm-continue li', { timeout: 10000 });
+    await page.click('#mm-continue li');
     await page.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
+    check('…and the menu music stops once a game is under way',
+      await page.evaluate(() => !window.otomigMenu.musicState().wanted));
     check('Back to main menu saves first, so Continue carries on where it left off',
       await page.evaluate((n) => window.otomig.game.network.lines.size === n, before));
   }

@@ -90,7 +90,7 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 
 ```bash
 npm test                            # 774 logic assertions, plain Node, no dependencies
-npm run test:browser                # 188 assertions in real Chromium via Playwright
+npm run test:browser                # 196 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 24 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -1164,5 +1164,15 @@ Browsers allow sound only after the player has touched the page, so nothing load
 - **The glass ding is now a button sound** (`soundfx/button.mp3`, was `station-full.mp3`): vehicles + and −, the New line tool, the drawing bar's Cancel — not Done, which has the new line's own sound. Ringing it when a stop filled up never stopped in a grown network, so that is gone.
 - **Transported reads in the unit it has reached** — 950, 12.3k, 123k, 4.5M, 1.2B (`formatCount`, was `formatThousands`, which made 100,000k).
 
-**Next, flagged by Alex and not started:** a main menu. The start screen's clutter (Load from file and the like) moves into it, with a blue PLAY button with white text, in a white triangular corner taking about a third of the screen, bottom right; the rest a zoomed-in sample map with lines of several colours and modes (metro, train, tram, bus) running and crossing in rectangular paths. Alex will provide a drawing.
+**Done in §35:** a main menu. The start screen's clutter (Load from file and the like) moves into it, with a blue PLAY button with white text, in a white triangular corner taking about a third of the screen, bottom right; the rest a zoomed-in sample map with lines of several colours and modes (metro, train, tram, bus) running and crossing in rectangular paths. Alex will provide a drawing.
+
+## 35. The main menu, and its music — Oct 18 2026
+
+After Alex's sketch. The game now opens on a title screen ([ui/main-menu.js](ui/main-menu.js)):
+
+- **Behind it, a live sample network** ([render/menu-scene.js](render/menu-scene.js)) — purely graphical, no game logic: a street grid (a minor street every cell, a main road every fourth), six lines of every mode in their real colours and patterns running and crossing in right-angled paths snapped to the streets, stations whose small crowds build up until a vehicle stands there and takes them, and vehicles that never stop. Lines run off the edges or under the corner; the yellow tram ends below the logo, and its trams turn back there. Drawn with the game's own shapes (render/shapes.js). One still frame under `prefers-reduced-motion`. The sketch's blue ferry corner is left as plain grid until there are ferries.
+- **The logo** at the top; **the corner** bottom right, a triangle of 31.5% of the screen in the land beige (the sketch's colour; Alex's words had said white) edged in black, with **PLAY** (OTOMIG blue, white text), **LOAD** and **SETTINGS**. PLAY goes on to choosing a place (the old start screen, now with "← Main menu" and without its load options). LOAD and SETTINGS open a card in the corner: the saves in this browser and Open save file; Mute audio and Mute music. On a narrow or portrait screen the triangle gives way to a band of buttons along the bottom.
+- **The menu music**, *Hot Skates* by Dry (Newgrounds, **CC BY-NC-SA 3.0** — non-commercial, share-alike; [music/Attribution.txt](music/Attribution.txt)), re-encoded to 128 kbps and levelled to −20 LUFS (4.7 MB to 1.8 MB, original in `music/originals/`, out of git), played at `AUDIO.MUSIC` (0.3) by [ui/music.js](ui/music.js) on the menu and the setup screen, fading out when a game starts and back on Back to main menu. Browsers allow sound only after a first click, so it starts then. **Mute music is now real**, in both menus; the switches live in [ui/audio-settings.js](ui/audio-settings.js), shared by both menus, the effects and the music.
+
+The browser suite starts at the main menu (scene drawn and moving, music wanted, Settings and Load cards) and goes through PLAY; the live test clicks PLAY too (not run this session: it hits the live services).
 

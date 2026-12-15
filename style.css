@@ -664,3 +664,84 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   border-color: var(--danger);
   color: #fff;
 }
+
+/* ─── The main menu: a live sample network, and the corner with the buttons ── */
+
+.mm { position: fixed; inset: 0; overflow: hidden; background: #FFFFFF; }
+.mm-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mm-logo {
+  position: absolute;
+  top: 3vh;
+  left: 30vw;
+  width: min(54vw, 980px);
+  height: auto;
+  pointer-events: none;
+}
+/* A triangle about a third of the screen, bottom right, edged in black. */
+.mm-corner { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mm-corner polygon { fill: var(--land); }
+.mm-corner line { stroke: var(--ink); stroke-width: 4; }
+
+.mm-actions, .mm-card {
+  position: absolute;
+  right: 6vw;
+  bottom: 9vh;
+  width: min(360px, 23vw);
+}
+.mm-actions { display: flex; flex-direction: column; gap: clamp(12px, 2.6vh, 28px); }
+.mm-actions[hidden], .mm-card[hidden] { display: none; }
+.mm-actions button {
+  padding: clamp(10px, 1.8vh, 18px) 0;
+  font-size: clamp(18px, 2.2vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+}
+.mm-actions button:hover { background: #FFFFFF; }
+.mm-actions .mm-play { background: var(--accent); border-color: var(--accent-dark); color: #FFFFFF; }
+.mm-actions .mm-play:hover { background: var(--accent-dark); }
+
+.mm-card {
+  width: min(380px, 27vw);
+  max-height: 58vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: #FFFFFF;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+.mm-card h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.1em; text-transform: uppercase; }
+.mm-card button { padding: 8px 10px; text-align: left; }
+.mm-card .mm-back { margin-top: 6px; text-align: center; }
+.mm-muted, .mm-status { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.mm-status { color: var(--ink); }
+.mm-saves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mm-saves li {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+}
+.mm-saves li:hover { border-color: var(--accent); }
+.mm-saves li span { font-size: 12px; color: var(--ink-soft); }
+
+/* A narrow screen has no room for the buttons in a corner: the triangle
+   gives way to a band along the bottom. */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .mm-corner { display: none; }
+  .mm-logo { left: 5vw; width: 90vw; }
+  .mm-actions, .mm-card {
+    left: 16px; right: 16px; bottom: 16px; width: auto;
+    padding: 14px; background: var(--land); border: 2px solid var(--ink); border-radius: 8px;
+  }
+  .mm-card { max-height: 70vh; background: #FFFFFF; }
+}
+
+/* The setup screen's way back to the main menu. */
+.ng-back { align-self: flex-start; margin-bottom: 4px; padding: 4px 10px; font-size: 12px; }
+

@@ -3,8 +3,8 @@
  * turning, and a quiet loop for the mode of the selected line. The files
  * live in soundfx/, credited in its Attribution.txt and the README.
  *
- * Muting is the player's choice and is remembered in this browser, with the
- * music's (a placeholder until there is music).
+ * Muting is the player's choice, remembered in this browser
+ * (ui/audio-settings.js); the music has its own switch (ui/music.js).
  *
  * Web Audio rather than <audio> elements: a loop plays back gapless, and a
  * one-shot can overlap itself. Browsers only let a page make sound after the
@@ -13,14 +13,7 @@
  */
 
 import { AUDIO } from '../config.js';
-
-const PREFERENCES_KEY = 'otomig.audio';
-
-/** The player's mute settings, or none. Storage can be missing or throw. */
-function loadPreferences() {
-  try { return { muted: false, musicMuted: false, ...JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}') }; }
-  catch { return { muted: false, musicMuted: false }; }
-}
+import { loadAudioSettings, saveAudioSettings } from './audio-settings.js';
 
 /** Sound files, by what they are for. */
 const FILES = [
@@ -44,11 +37,8 @@ export function mountSound(game, { signal } = {}) {
   const played = [];
   /** The loop playing: { mode, source, gain }, or null. */
   let loop = null;
-  const preferences = loadPreferences();
-  const masterLevel = () => (preferences.muted ? 0 : AUDIO.MASTER);
-  function savePreferences() {
-    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences)); } catch { /* not remembered */ }
-  }
+  let muted = loadAudioSettings().muted;
+  const masterLevel = () => (muted ? 0 : AUDIO.MASTER);
 
   /** Start on the first touch, as browsers require, and load every file. */
   function wake() {
@@ -141,16 +131,13 @@ export function mountSound(game, { signal } = {}) {
 
   return {
     play, played,
-    get muted() { return preferences.muted; },
-    /** Silence everything, or not; remembered in this browser. */
-    setMuted(muted) {
-      preferences.muted = muted;
-      savePreferences();
+    get muted() { return muted; },
+    /** Silence the sound effects, or not; remembered in this browser. */
+    setMuted(value) {
+      muted = value;
+      saveAudioSettings({ muted });
       if (master) master.gain.setTargetAtTime(masterLevel(), context.currentTime, 0.05);
     },
-    get musicMuted() { return preferences.musicMuted; },
-    /** The music's switch: remembered, though there is no music yet. */
-    setMusicMuted(muted) { preferences.musicMuted = muted; savePreferences(); },
     get loopMode() { return loop?.mode ?? null; },
     get loaded() { return [...buffers.keys()]; },
     get state() { return context?.state ?? 'asleep'; },

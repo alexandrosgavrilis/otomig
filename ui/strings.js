@@ -20,6 +20,16 @@ export const STRINGS = {
     hard: 'Tight. A small island may support one bus line, and that is the point.',
   },
 
+  /** The title screen the game opens on. */
+  mainMenu: {
+    play: 'Play',
+    load: 'Load',
+    settings: 'Settings',
+    back: 'Back',
+    noSaves: 'Nothing saved in this browser yet.',
+    toMenu: '← Main menu',
+  },
+
   newGame: {
     subtitle: 'Pick a piece of the world, up to 15 km across.',
     search: 'Find a place',
@@ -171,7 +181,6 @@ export const STRINGS = {
     unmuteAudio: 'Unmute audio',
     muteMusic: 'Mute music',
     unmuteMusic: 'Unmute music',
-    musicHint: 'There is no music yet; this switch will be ready for it.',
   },
 
   saves: {

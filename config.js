@@ -928,6 +928,8 @@ export const AUDIO = {
   EFFECTS: 0.6,
   /** The quiet loop for the mode of the selected line. */
   LOOPS: 0.35,
+  /** The menu music, its file levelled to −20 LUFS, as a volume 0..1. */
+  MUSIC: 0.3,
   /** Seconds a loop takes to fade in or out. */
   LOOP_FADE_S: 0.6,
   /** The same sound twice within this many seconds plays once. */

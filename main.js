@@ -1,5 +1,5 @@
 /**
- * Entry point: new-game screen, then the game screen and its loop.
+ * Entry point: the main menu, choosing a place, then the game screen and its loop.
  *
  * The loop is a plain requestAnimationFrame driving Game.advance with real
  * elapsed time. The Game does its own fixed-step subdivision, so a dropped
@@ -26,6 +26,9 @@ import { mountToolbar, wireMapInteraction } from './ui/toolbar.js';
 import { mountPanels } from './ui/panels.js';
 import { mountTuning } from './ui/tuning.js';
 import { mountSound } from './ui/sound.js';
+import { playMenuMusic, stopMenuMusic, setMusicMuted } from './ui/music.js';
+import { loadAudioSettings } from './ui/audio-settings.js';
+import { mountMainMenu } from './ui/main-menu.js';
 import { applyOverrides, loadSaved } from './sim/tuning.js';
 import { STRINGS } from './ui/strings.js';
 
@@ -34,14 +37,27 @@ const app = document.getElementById('app');
 let stopCurrent = null;
 showMainMenu();
 
-/** The start screen: pick a place to play, or carry on with a save. */
+/**
+ * The main menu: PLAY goes on to choosing a place; LOAD carries on with a
+ * save in this browser or a save file.
+ */
 function showMainMenu() {
   stopCurrent?.();
-  stopCurrent = null;
-  mountNewGame(app, (region) => startGame(region), {
-    // A save chosen on the start screen, or a save file opened there.
+  const leave = new AbortController();
+  stopCurrent = () => leave.abort();
+  mountMainMenu(app, {
+    onPlay: showSetup,
     onResume: ({ game }) => startGame(game.region, game),
+    signal: leave.signal,
   });
+}
+
+/** Choosing a place to play — the screen before a new game — with the menu music still on. */
+function showSetup() {
+  stopCurrent?.();
+  stopCurrent = null;
+  playMenuMusic();
+  mountNewGame(app, (region) => startGame(region), { onBack: showMainMenu });
 }
 
 /**
@@ -59,6 +75,7 @@ function startGame(region, loaded = null) {
   // monthly autosave and keyboard handlers all kept running: Space paused
   // twice (doing nothing) and the abandoned game could overwrite the autosave.
   stopCurrent?.();
+  stopMenuMusic();
   const shutdown = new AbortController();
   reviveRegion(region);
   // Play-testing overrides from the tuning panel, kept from the last session.
@@ -88,7 +105,7 @@ function startGame(region, loaded = null) {
           <button type="button" id="s-import">${STRINGS.saves.import}</button>
           <hr />
           <button type="button" id="s-audio"></button>
-          <button type="button" id="s-music" title="${STRINGS.menu.musicHint}"></button>
+          <button type="button" id="s-music"></button>
           <hr />
           <button type="button" id="s-main-menu" class="danger">${STRINGS.menu.mainMenu}</button>
         </div>
@@ -277,7 +294,7 @@ function wireGameMenu(game, regionKey, sound, signal) {
   };
   const labels = () => {
     $('s-audio').textContent = sound.muted ? STRINGS.menu.unmuteAudio : STRINGS.menu.muteAudio;
-    $('s-music').textContent = sound.musicMuted ? STRINGS.menu.unmuteMusic : STRINGS.menu.muteMusic;
+    $('s-music').textContent = loadAudioSettings().musicMuted ? STRINGS.menu.unmuteMusic : STRINGS.menu.muteMusic;
   };
   labels();
 
@@ -294,7 +311,7 @@ function wireGameMenu(game, regionKey, sound, signal) {
   }, { signal, capture: true });
 
   $('s-audio').addEventListener('click', () => { sound.setMuted(!sound.muted); labels(); });
-  $('s-music').addEventListener('click', () => { sound.setMusicMuted(!sound.musicMuted); labels(); });
+  $('s-music').addEventListener('click', () => { setMusicMuted(!loadAudioSettings().musicMuted); labels(); });
   // Saved first, so leaving loses nothing: Continue on the start screen
   // picks the game up again.
   $('s-main-menu').addEventListener('click', async () => {
