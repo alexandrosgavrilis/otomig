@@ -359,6 +359,7 @@ export const STRINGS = {
       'AUDIO.MUSIC_FULL_MIN_RESULT': '…and a running result above',
       'AUDIO.MUSIC_TWO_MODES_FROM': '…and two kinds of transport from',
       'AUDIO.MUSIC_THREE_MODES_FROM': '…and three from',
+      'AUDIO.MUSIC_STEP_DOWN_AFTER_S': 'Music falls back after',
       'AUDIO.MUSIC': 'Music volume',
       'RENDER.MOOD_FAIR_FROM': 'Frame turns gold from costs covered',
     },

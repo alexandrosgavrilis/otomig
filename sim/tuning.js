@@ -85,6 +85,7 @@ export const TUNABLES = [
   { group: 'music', path: 'AUDIO.MUSIC_FULL_MIN_RESULT', min: -1e6, max: 1e6, step: 10e3, scale: 1e-3, unit: 'k€', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC_TWO_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC_THREE_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_STEP_DOWN_AFTER_S', min: 0, max: 120, step: 1, unit: 's', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC', min: 0, max: 1, step: 0.05, affects: 'live' },
   // The frame round the map, read every tick.
   { group: 'money', path: 'RENDER.MOOD_FAIR_FROM', min: 0, max: 1, step: 0.05, scale: 100, unit: '%', affects: 'live' },

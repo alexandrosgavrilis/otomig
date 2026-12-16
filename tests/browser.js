@@ -1508,12 +1508,48 @@ try {
     check('…and past the thresholds the same song steps up to its full version, carrying on where it was',
       stepped.tier === 3 && stepped.song === 1 && stepped.version === 3 && stepped.position > bassline.position,
       JSON.stringify(stepped));
+    // The thresholds back as they were: the tier falls to the bassline, and
+    // once that has held a moment the same song steps down where it is.
     await page.evaluate(async () => {
       const { setTunable, defaultOf } = await import('/sim/tuning.js');
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_STEP_DOWN_AFTER_S', 0.5);
       for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC_FULL_COVERAGE',
         'AUDIO.MUSIC_FULL_MIN_RESULT', 'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 'AUDIO.MUSIC_FULL_MIN_LINES']) {
         setTunable(window.otomig.game, path, defaultOf(path));
       }
+    });
+    await page.waitForFunction(() => window.otomig.soundtrack.state.version === 1, null, { timeout: 10000 })
+      .catch(() => {});
+    const fell = await page.evaluate(() => window.otomig.soundtrack.state);
+    check('…and when the network falls back, the song steps down where it is, a moment later, not at its end',
+      fell.tier === 1 && fell.song === 1 && fell.version === 1 && fell.position > stepped.position, JSON.stringify(fell));
+
+    // A song with no leaner version — the stand-in's top-tier-only one —
+    // fades into a bassline instead. Up to the top tier and a fresh pick
+    // there: song 1 was just heard, so song 2 is the one picked.
+    const toTop = (low) => page.evaluate(async (relax) => {
+      const { setTunable, defaultOf } = await import('/sim/tuning.js');
+      const values = { 'AUDIO.MUSIC_INSTRUMENTS_AT': 0.0001, 'AUDIO.MUSIC_FULL_AT': 0.0002, 'AUDIO.MUSIC_FULL_COVERAGE': 0,
+        'AUDIO.MUSIC_FULL_MIN_RESULT': -1e6, 'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES': 1, 'AUDIO.MUSIC_FULL_MIN_LINES': 1 };
+      for (const [path, value] of Object.entries(values)) setTunable(window.otomig.game, path, relax ? value : defaultOf(path));
+    }, low);
+    await toTop(true);
+    await page.evaluate(async () => {
+      const { setMusicMuted } = await import('/ui/music.js');
+      setMusicMuted(true);
+      setMusicMuted(false);
+    });
+    await page.waitForFunction(() => window.otomig.soundtrack.state.song === 2, null, { timeout: 10000 }).catch(() => {});
+    const reward = await page.evaluate(() => window.otomig.soundtrack.state);
+    await toTop(false);
+    await page.waitForFunction(() => window.otomig.soundtrack.state.song === 1, null, { timeout: 10000 }).catch(() => {});
+    const faded = await page.evaluate(() => window.otomig.soundtrack.state);
+    check('…and a song with no leaner version fades into a bassline from its start',
+      reward.song === 2 && reward.version === 3 && faded.song === 1 && faded.version === 1 && faded.position < 5,
+      JSON.stringify({ reward, faded }));
+    await page.evaluate(async () => {
+      const { setTunable, defaultOf } = await import('/sim/tuning.js');
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_STEP_DOWN_AFTER_S', defaultOf('AUDIO.MUSIC_STEP_DOWN_AFTER_S'));
     });
     await page.evaluate((speed) => window.otomig.game.clock.setSpeedIndex(speed), wasSpeed);
     check('with a line selected, hovering beside it shows where a stop would go', hovering);

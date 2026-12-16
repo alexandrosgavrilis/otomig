@@ -14,7 +14,7 @@ import { reviveRegion } from '../model/region.js';
 import { Game } from '../sim/game.js';
 import { readout } from '../sim/tuning.js';
 import { musicMeasures, musicTier, fullTracksNeed, modesNeeded } from '../sim/music.js';
-import { pickSong } from '../ui/soundtrack.js';
+import { pickSong, transition } from '../ui/soundtrack.js';
 import { STRINGS } from '../ui/strings.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,10 +146,39 @@ export function runMusicTests(check, near) {
     check('a tier with no songs picks none', pickSong([songs[2]], 1, []) === null);
   }
 
+  // ─── Where the playing song goes (Alex, Dec 17 2026) ──────────────────────
+  {
+    const stems = { tiers: { 1: 'a', 2: 'b', 3: 'c' } };
+    const whole = { tiers: { 3: 'w' } };
+    const middle = { tiers: { 2: 'm' } };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    check('a song already in the tier wanted stays', same(transition(stems, 2, 2), { stay: true }));
+    check('rising, a song blends into the fullest version the tier allows',
+      same(transition(stems, 1, 3), { blend: 3 }) && same(transition(stems, 1, 2), { blend: 2 }));
+    check('falling, a song with stems steps down into the leaner version',
+      same(transition(stems, 3, 2), { blend: 2 }) && same(transition(stems, 3, 1), { blend: 1 }));
+    check('a song with no version for the tier wanted fades into another song of it, falling or rising',
+      same(transition(whole, 3, 2), { crossfade: true }) && same(transition(whole, 3, 1), { crossfade: true })
+      && same(transition(middle, 2, 3), { crossfade: true }));
+    check('…and with nothing running, every song fades to silence',
+      same(transition(stems, 1, 0), { fadeOut: true }) && same(transition(whole, 3, 0), { fadeOut: true }));
+    check('…but only after the lower tier has held a while', AUDIO.MUSIC_STEP_DOWN_AFTER_S > 0
+      && AUDIO.MUSIC_STEP_DOWN_AFTER_S <= 30);
+
+    const game = newGame();
+    buildLine(game, [[1600, 2800], [2600, 2800], [3400, 2800]]);
+    game.demand.refreshIfNeeded(game.clock, game.economy.fareMultiplier);
+    const before = musicTier(musicMeasures(game));
+    for (const line of [...game.network.lines.values()]) game.bulldoze(line);
+    game.demand.refreshIfNeeded(game.clock, game.economy.fareMultiplier);
+    check('bulldozing every line calls for silence at once, whatever was playing',
+      before > 0 && musicTier(musicMeasures(game), 3) === 0);
+  }
+
   // ─── The panel and the credits ──────────────────────────────────────────
   {
     for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC',
-      'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 'AUDIO.MUSIC_FULL_MIN_LINES']) {
+      'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 'AUDIO.MUSIC_FULL_MIN_LINES', 'AUDIO.MUSIC_STEP_DOWN_AFTER_S']) {
       check(`${path} has a label on the tuning panel`, Boolean(STRINGS.tuning.labels[path]));
     }
     check('the tuning panel shows the served share', Boolean(STRINGS.tuning.readout.servedShare));

@@ -10,8 +10,12 @@
  * some play only in the top tier. Rising steps up mid-song where the song
  * has a fuller version, blended in at the same point — its versions are
  * aligned to the sample, so the bass carries on and the rest joins it.
- * Falling waits for the song to end, so the music never seems to lose
- * heart halfway through.
+ * Falling waits a little (MUSIC_STEP_DOWN_AFTER_S), so a passing dip does
+ * not jolt it, then steps the song down the same way. A song with no
+ * version for the tier wanted, either way, fades into another song of that
+ * tier; with nothing running it fades to silence. Falling used to wait for
+ * the song to end, and a network bulldozed to nothing kept its full tracks
+ * for minutes (Alex, Dec 17 2026). See `transition`.
  *
  * Web Audio rather than an <audio> element like the menu's, because only
  * decoded buffers start on the exact sample a step up needs. It costs memory
@@ -30,6 +34,29 @@
 import { AUDIO } from '../config.js';
 import { musicMeasures, musicTier } from '../sim/music.js';
 import { loadAudioSettings, onAudioSettings } from './audio-settings.js';
+
+/**
+ * What the playing song does when the tier wanted is not the one it is in:
+ *   { stay: true }        it is already there
+ *   { blend: n }          into its own version for tier n, at the same point
+ *   { crossfade: true }   into another song of the tier wanted, from its
+ *                         start — a song with no version there (Alex, Dec 17
+ *                         2026: it fades into a bassline or the instruments,
+ *                         rather than playing on or stopping)
+ *   { fadeOut: true }     to silence: no line serves anyone
+ * Rising takes the fullest version the tier allows; falling the leanest one
+ * that is not above it.
+ * @param {{tiers: object}} song
+ * @param {number} version the tier of the version playing
+ * @param {number} tier the tier wanted
+ */
+export function transition(song, version, tier) {
+  if (tier === version) return { stay: true };
+  if (tier === 0) return { fadeOut: true };
+  const steps = tier > version ? [3, 2].filter((step) => step > version) : [3, 2, 1].filter((step) => step < version);
+  const blend = steps.find((step) => step <= tier && song.tiers[step]);
+  return blend ? { blend } : { crossfade: true };
+}
 
 /**
  * Pick a song for a tier at random — but not from the half of that tier
@@ -100,6 +127,8 @@ export function mountSoundtrack(game, { signal } = {}) {
   let busy = false;
   /** Context time after which a new song may start. */
   let quietUntil = 0;
+  /** Context time since which the tier wanted has been below the song's; null when it is not. */
+  let lowerSince = null;
   const recent = loadRecent();
 
   /** The song's own gain, bringing it to the loudness of the rest. */
@@ -165,24 +194,41 @@ export function mountSoundtrack(game, { signal } = {}) {
     return { source, gain };
   }
 
+  /** The song to play next in `forTier`: the one fetched ahead if it is for it, else a fresh pick. */
+  function choose(forTier) {
+    let choice = next?.tier === forTier ? next : null;
+    next = null;
+    if (!choice) {
+      const song = pickSong(manifest.songs, forTier, recent);
+      if (!song) return null;
+      choice = { song, tier: forTier, bytes: fetchBytes(song, forTier) };
+    }
+    return choice;
+  }
+
+  /** Make a decoded song the one playing, from its start at `when`, at `startLevel`. */
+  function begin(choice, buffer, when, startLevel) {
+    const { source, gain } = voice(buffer, when, 0, startLevel);
+    const playing = { song: choice.song, tier: choice.tier, source, gain, origin: when, duration: buffer.duration };
+    source.onended = () => {
+      if (current !== playing) return;
+      current = null;
+      quietUntil = context ? context.currentTime + AUDIO.MUSIC_GAP_S : 0;
+    };
+    current = playing;
+    recent.push(choice.song.id);
+    recent.splice(0, Math.max(0, recent.length - 24));
+    saveRecent(recent);
+    return playing;
+  }
+
   /** Begin a new song from its start. */
   async function startSong(choice) {
     busy = true;
     try {
       const buffer = await context.decodeAudioData(await choice.bytes);
       if (!context || muted) return;
-      const when = context.currentTime + 0.05;
-      const { source, gain } = voice(buffer, when, 0, level(choice.song));
-      const playing = { song: choice.song, tier: choice.tier, source, gain, origin: when, duration: buffer.duration };
-      source.onended = () => {
-        if (current !== playing) return;
-        current = null;
-        quietUntil = context ? context.currentTime + AUDIO.MUSIC_GAP_S : 0;
-      };
-      current = playing;
-      recent.push(choice.song.id);
-      recent.splice(0, Math.max(0, recent.length - 24));
-      saveRecent(recent);
+      begin(choice, buffer, context.currentTime + 0.05, level(choice.song));
     } catch {
       // A song that will not load: try another in a while, not at once.
       if (context) quietUntil = context.currentTime + 30;
@@ -191,8 +237,33 @@ export function mountSoundtrack(game, { signal } = {}) {
     }
   }
 
-  /** Blend the playing song into its version for `toTier`, at the same point. */
-  async function stepUp(toTier) {
+  /**
+   * Fade the song playing into another, from its start. The one playing goes
+   * on until the next is ready, so a download never leaves a silence.
+   */
+  async function crossfadeTo(choice) {
+    const from = current;
+    busy = true;
+    try {
+      const buffer = await context.decodeAudioData(await choice.bytes);
+      if (!context || current !== from || muted) return;
+      const when = context.currentTime + 0.05;
+      const fade = AUDIO.MUSIC_FADE_OUT_S;
+      from.gain.gain.setValueAtTime(from.gain.gain.value, when);
+      from.gain.gain.linearRampToValueAtTime(0, when + fade);
+      from.source.stop(when + fade + 0.05);
+      const { gain } = begin(choice, buffer, when, 0);
+      gain.gain.linearRampToValueAtTime(level(choice.song), when + fade);
+    } catch {
+      // The next song would not load: this one plays on to its end.
+      if (current === from) from.held = true;
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Blend the playing song into its version for `toTier`, up or down, at the same point. */
+  async function stepTo(toTier) {
     const from = current;
     busy = true;
     try {
@@ -223,6 +294,17 @@ export function mountSoundtrack(game, { signal } = {}) {
     }
   }
 
+  /** Let the playing song go over a few seconds, to silence. */
+  function fadeOut() {
+    const { source, gain } = current;
+    const now = context.currentTime;
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0, now + AUDIO.MUSIC_FADE_OUT_S);
+    source.stop(now + AUDIO.MUSIC_FADE_OUT_S + 0.05);
+    current = null;
+    quietUntil = now + AUDIO.MUSIC_FADE_OUT_S + AUDIO.MUSIC_GAP_S;
+  }
+
   /** Stop everything at once, as when muted; nothing is kept. */
   function silence() {
     current?.source.stop(context.currentTime + 0.5);
@@ -248,9 +330,23 @@ export function mountSoundtrack(game, { signal } = {}) {
     const now = context.currentTime;
 
     if (current) {
-      // Rising: the fullest version of this song the tier allows.
-      const fuller = !current.held && [3, 2].find((step) => step > current.tier && step <= tier && current.song.tiers[step]);
-      if (fuller) { stepUp(fuller); return; }
+      // Rising goes at once; falling once the lower tier has held a while.
+      const move = transition(current.song, current.tier, tier);
+      const due = tier > current.tier
+        || (tier < current.tier && now - (lowerSince ??= now) >= AUDIO.MUSIC_STEP_DOWN_AFTER_S);
+      if (tier >= current.tier) lowerSince = null;
+      if (due && !current.held) {
+        lowerSince = null;
+        if (move.blend) { stepTo(move.blend); return; }
+        if (move.fadeOut) { fadeOut(); return; }
+        const choice = move.crossfade && choose(tier);
+        if (choice) { crossfadeTo(choice); return; }
+      } else if (due && tier < current.tier) {
+        // Held — a step that failed, or a song nearly over — and falling: out.
+        lowerSince = null;
+        fadeOut();
+        return;
+      }
       // Nearly over: fetch the next one now, so it starts on time.
       const left = current.duration - (now - current.origin);
       if (!next && tier > 0 && left < AUDIO.MUSIC_PREFETCH_S) {
@@ -270,14 +366,8 @@ export function mountSoundtrack(game, { signal } = {}) {
     }
     if (tier === 0 || now < quietUntil) return;
     // What was fetched ahead, unless the tier has moved since.
-    let choice = next?.tier === tier ? next : null;
-    next = null;
-    if (!choice) {
-      const song = pickSong(manifest.songs, tier, recent);
-      if (!song) return;
-      choice = { song, tier, bytes: fetchBytes(song, tier) };
-    }
-    startSong(choice);
+    const choice = choose(tier);
+    if (choice) startSong(choice);
   });
 
   /**

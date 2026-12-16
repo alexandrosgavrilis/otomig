@@ -969,10 +969,18 @@ export const AUDIO = {
   /**
    * Falling back takes the share (and, from the full tracks, the coverage)
    * dropping below this fraction of its threshold, so one bad day does not
-   * drop the music; and it waits for the song to end, where rising steps up
-   * mid-song.
+   * drop the music.
    */
   MUSIC_STEP_DOWN: 0.8,
+  /**
+   * Rising steps up at once; falling waits this many seconds of the lower
+   * tier holding, then steps the song down in place, or fades it out if it
+   * has no version that low (Alex, Dec 17 2026: it used to wait for the song
+   * to end, minutes for a full track after the whole network was gone).
+   */
+  MUSIC_STEP_DOWN_AFTER_S: 12,
+  /** Seconds a song takes to fade out when it has no version low enough. */
+  MUSIC_FADE_OUT_S: 3,
   /** Seconds a mid-song step up takes to blend into the fuller version. */
   MUSIC_CROSSFADE_S: 2,
   /** Seconds the music takes to fade out on the pause screen, and back in after. */
