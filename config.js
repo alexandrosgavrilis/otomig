@@ -179,6 +179,10 @@ export const OVERTURE = {
 /** Nominatim place search, region-selection screen only. [research] */
 export const NOMINATIM = {
   ENDPOINT: 'https://nominatim.openstreetmap.org/search',
+  /** One reverse lookup per import names the region: its nearest town and district. */
+  REVERSE_ENDPOINT: 'https://nominatim.openstreetmap.org/reverse',
+  /** Seconds an import waits for that name before going on without it. */
+  REVERSE_WAIT_S: 5,
   /** Policy maximum is 1 request/second. Never lower this. */
   MIN_INTERVAL_MS: 1000,
   /** Policy requires caching results our side to avoid repeat queries. */

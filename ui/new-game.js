@@ -60,6 +60,74 @@ export async function searchPlace(query) {
 }
 
 /**
+ * The nearest city or town to a point, and the district of it the point is
+ * in — what an imported region is called in the lists, rather than its
+ * coordinates (Alex, Dec 16 2026). One reverse lookup per import, under the
+ * same one-a-second limit and cache as search. Null when there is no answer.
+ *
+ * @returns {Promise<{city: string, district: string}|null>}
+ */
+export async function reversePlace(lon, lat) {
+  const key = reverseKey(lon, lat);
+  if (NOMINATIM.CACHE) {
+    const cached = await getGeocode(key);
+    if (cached !== undefined) return cached;
+  }
+
+  const wait = NOMINATIM.MIN_INTERVAL_MS - (Date.now() - lastGeocodeAt);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastGeocodeAt = Date.now();
+
+  const url = new URL(NOMINATIM.REVERSE_ENDPOINT);
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lon));
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('zoom', '14'); // Down to suburbs, with the city above them in the address.
+  url.searchParams.set('addressdetails', '1');
+  url.searchParams.set('accept-language', 'en'); // The game's words are English; so are its place names.
+
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Nominatim HTTP ${response.status}`);
+  const place = placeFromAddress((await response.json()).address);
+  if (NOMINATIM.CACHE) await putGeocode(key, place);
+  return place;
+}
+
+/** The geocode cache's key for the place at a region's centre. */
+function reverseKey(lon, lat) {
+  return `reverse:${lon.toFixed(4)},${lat.toFixed(4)}`;
+}
+
+/**
+ * The administrative wrapping round a place's own name, as OSM names Greek
+ * units: "Municipal Unit of Patras", "Lefkada Municipality", "Lefkada Commune".
+ */
+const ADMIN = /^(municipal unit|municipality|regional unit|municipal community|community) of\s+|\s+(municipal unit|municipality|regional unit|commune)$/gi;
+const bare = (name) => (name || '').replace(ADMIN, '').trim();
+
+/**
+ * A Nominatim address, as a city — or the town, village or municipality
+ * standing in for one — and the neighbourhood of it: "Athens" and "Plaka",
+ * not "1st District of Athens", which is how the city's administrative
+ * districts come back. Null if it names neither.
+ */
+export function placeFromAddress(address) {
+  if (!address) return null;
+  const city = [address.city, address.town, address.village, address.municipality, address.county]
+    .map(bare).find(Boolean) || '';
+  const district = [address.suburb, address.quarter, address.neighbourhood, address.hamlet,
+    address.city_district, address.borough]
+    .map(bare)
+    .find((name) => name && !(city && name.includes(city)) && !/^\d/.test(name)) || '';
+  return city || district ? { city, district } : null;
+}
+
+/** "Athens, Kolonaki"; "Lefkada"; '' for no place. */
+export function placeLabel(place) {
+  return [place?.city, place?.district].filter(Boolean).join(', ');
+}
+
+/**
  * Mount the new-game screen.
  *
  * @param {HTMLElement} root
@@ -329,6 +397,11 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
 
     const worker = new Worker(new URL('../data/import.worker.js', import.meta.url),
       { type: 'module' });
+    // Named while the import runs; a lookup that fails or dawdles costs only the name.
+    const place = reversePlace(state.lon, state.lat).catch((error) => {
+      console.warn('naming the region failed:', error);
+      return null;
+    });
 
     worker.onmessage = async (event) => {
       const message = event.data;
@@ -337,6 +410,11 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
       } else if (message.type === 'done') {
         worker.terminate();
         showProgress(1, STRINGS.newGame.saving);
+        const { meta } = message.region;
+        meta.place = await Promise.race([place,
+          new Promise((resolve) => setTimeout(() => resolve(null), NOMINATIM.REVERSE_WAIT_S * 1000))]);
+        // A square placed without a search is called after where it is.
+        if (!state.placeName && placeLabel(meta.place)) meta.name = placeLabel(meta.place);
         try {
           await putRegion(key, message.region);
         } catch (error) {
@@ -389,6 +467,16 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
     for (const key of keys) {
       const item = document.createElement('li');
       item.textContent = key;
+      // Named after its place where an import since Dec 16 2026 looked it up.
+      const [lon, lat, sizeKm] = key.split(',').map(Number);
+      if (Number.isFinite(lat)) {
+        getGeocode(reverseKey(lon, lat)).then((found) => {
+          if (!placeLabel(found)) return;
+          item.innerHTML = '<b></b> <span class="ng-key"></span>';
+          item.querySelector('b').textContent = `${placeLabel(found)} · ${sizeKm} km`;
+          item.querySelector('.ng-key').textContent = key;
+        }).catch(() => {});
+      }
       item.addEventListener('click', async () => {
         const region = await getRegion(key);
         if (!region) return;

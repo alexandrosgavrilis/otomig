@@ -21,7 +21,7 @@ import { joinCoastWays, seaFromCoastline, applySeaToTerrain } from '../data/coas
 import { onewayOf, parseResponses, buildGraph, LIVE_RAIL } from '../data/overpass.js';
 import { RoadIndex, mayTravel } from '../build/road-routing.js';
 import { roadProximity, processBuildings } from '../model/population.js';
-import { isStale } from '../ui/new-game.js';
+import { isStale, placeFromAddress, placeLabel } from '../ui/new-game.js';
 import { Game } from '../sim/game.js';
 import { Vehicle, cycleOf, phaseOf } from '../sim/vehicles.js';
 import { placeDot, patienceFor } from '../sim/passengers.js';
@@ -558,6 +558,21 @@ function runImportFixes(check, near) {
   check('a region without the current import version is stale',
     isStale({ meta: {} }) && isStale({ meta: { importVersion: REGION.IMPORT_VERSION - 1 } })
     && !isStale({ meta: { importVersion: REGION.IMPORT_VERSION } }));
+
+  // ─── A region is named after its place (Alex, Dec 16 2026) ────────────
+  // Nominatim's real answers for three centres, Dec 16 2026.
+  const named = (address) => placeLabel(placeFromAddress(address));
+  check('a region is named after its city and neighbourhood, not the administrative district',
+    named({ quarter: 'Plaka', city_district: '1st District of Athens', city: 'Athens',
+      municipality: 'Municipality of Athens' }) === 'Athens, Plaka');
+  check('…with the administrative wrapping taken off',
+    named({ hamlet: 'Kalligoni', city_district: 'Lefkada Commune', city: 'Municipal Unit of Lefkada',
+      municipality: 'Lefkada Municipality', county: 'Lefkada Regional Unit' }) === 'Lefkada, Kalligoni');
+  check('…and a numbered district never stands for a neighbourhood',
+    named({ city_district: '4th Community of Patras - Central Sector', city: 'Municipal Unit of Patras' }) === 'Patras');
+  check('a village stands in for a city where there is none',
+    named({ village: 'Agios Nikitas', municipality: 'Lefkada Municipality' }) === 'Agios Nikitas');
+  check('no answer, no name', placeFromAddress(undefined) === null && placeLabel(null) === '');
 }
 
 /** Line names, numbered stops, and keeping vehicles evenly spread (HANDOFF §19). */

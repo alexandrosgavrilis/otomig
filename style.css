@@ -179,6 +179,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .ng-results li:hover { background: var(--panel); }
 .ng-results li.ng-muted { color: var(--ink-soft); cursor: default; }
 .ng-results li.ng-muted:hover { background: none; }
+/* A cached region's coordinates, after its place name. */
+.ng-results li .ng-key { color: var(--ink-soft); font-size: 11px; }
 
 .ng-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .ng-choices button { flex: 1 1 auto; }

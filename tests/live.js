@@ -182,6 +182,7 @@ try {
     const sum = (a) => a.reduce((x, y) => x + y, 0);
     return {
       name: r.meta.name,
+      place: r.meta.place,
       sizeKm: r.meta.sizeKm,
       population: r.meta.populationTotal,
       roadNodes: r.roads.nodes.length / 2,
@@ -227,6 +228,8 @@ try {
     region.heightRange[0] > -50 && region.heightRange[1] > 20 &&
     region.heightRange[1] < 1500, JSON.stringify(region.heightRange));
   check('contours were traced', region.contours > 0, `${region.contours} features`);
+  check('the region is named after its place: Athens, and a neighbourhood of it',
+    region.place?.city === 'Athens' && Boolean(region.place?.district), JSON.stringify(region.place));
 
   // ── 5. does it render? Sample pixels, do not trust 'load'. ─────────────
   await page.evaluate(() => {

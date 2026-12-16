@@ -62,7 +62,7 @@ The soundtrack in a game is eighteen tracks from Newgrounds, each under its own 
 
 Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on the Registry of Open Data on AWS — Terrain Tiles by Mapzen/Tilezen, from SRTM (NASA), 3DEP (USGS), GMTED2010 (USGS), ETOPO1 (NOAA) and other sources.
 
-The game follows the OSMF usage policies for [tiles](https://operations.osmfoundation.org/policies/tiles/) and [Nominatim](https://operations.osmfoundation.org/policies/nominatim/): visible attribution, place search on Enter only (never autocomplete, which the policy forbids), at most one search per second, results cached, and no tile prefetching or bulk download.
+The game follows the OSMF usage policies for [tiles](https://operations.osmfoundation.org/policies/tiles/) and [Nominatim](https://operations.osmfoundation.org/policies/nominatim/): visible attribution, place search on Enter only (never autocomplete, which the policy forbids), one reverse lookup per import to name the region after its town and district, at most one request per second, results cached, and no tile prefetching or bulk download.
 
 **Before hosting this publicly** — on GitHub Pages or anywhere else — note that Overpass asks regularly-running applications to stay under about 100 queries and 10 MB a day. A dense 6 km import transfers about 7 MB and a 15 km one about 34 MB, so a single large import can reach that on its own. One person importing a few regions is well inside casual use (10,000 queries and 1 GB a day); a public deployment where strangers import regions is not, and would need its own Overpass instance.
 
