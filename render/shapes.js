@@ -97,77 +97,144 @@ function drawMark(ctx, mode, x, y, size, angle) {
 }
 
 /**
- * A vehicle: a rectangle whose ends are shaped by mode, because vehicles run
- * both ways and so both ends must look alike.
+ * Each mode's vehicle, front first, as pieces along its path (Alex, Dec 16
+ * 2026). A look only: capacity is MODES', which these agree with — a tram
+ * twice a bus, a metro of three cars. Lengths in pixels at scale 1; a `link`
+ * is a gap bridged by a coupling. Every mode's ends look alike, because
+ * vehicles run both ways.
  *
- *   bus    plain rectangle
- *   tram   both ends rounded
- *   metro  both ends pointed, like a pencil
- *   train  a smaller square attached at both ends
+ *   bus    one plain car
+ *   tram   two cars with rounded ends, coupled
+ *   metro  a pointed car, a square one, a pointed one
+ *   train  [square][carriage][square][carriage][square]
+ */
+const CONSISTS = {
+  bus: [{ body: 'box', length: 13 }],
+  tram: [{ body: 'round', length: 10 }, { link: 2 }, { body: 'round', length: 10 }],
+  metro: [{ body: 'noseFront', length: 9 }, { link: 1.5 }, { body: 'box', length: 8 },
+    { link: 1.5 }, { body: 'noseBack', length: 9 }],
+  train: [{ body: 'cab', length: 4 }, { body: 'box', length: 11 }, { body: 'cab', length: 4 },
+    { body: 'box', length: 11 }, { body: 'cab', length: 4 }],
+};
+
+/**
+ * A vehicle, as its mode's cars. Each car is placed by where its front and
+ * back fall on the path and drawn along the chord between them — as a real
+ * car's bogies follow the track — and the couplings join path points too, so
+ * a tram, metro or train bends round a corner instead of cutting across it.
  *
- * A small light chevron shows which way it is actually going, and an inner
- * fill that grows with the load shows how full it is.
+ * A small light chevron on the leading car shows which way it is going, and
+ * a dark fill growing from the back through the cars shows how full it is.
  *
+ * @param {(ahead:number) => [number, number]} poseAt the screen point `ahead`
+ *   pixels further along the path than the vehicle's middle (behind when
+ *   negative), on its side of the road
  * @param {number} load 0..1
  */
-export function drawVehicle(ctx, x, y, angle, mode, color, load, scale = 1) {
-  const length = Math.max(RENDER.VEHICLE_MIN_PX, 13 * scale);
-  const width = Math.max(RENDER.VEHICLE_MIN_PX * 0.55, 7 * scale);
-  const half = length / 2;
-  const halfWidth = width / 2;
+export function drawVehicle(ctx, poseAt, mode, color, load, scale = 1) {
+  const size = Math.max(scale, RENDER.VEHICLE_MIN_PX / 13);
+  const width = 7 * size;
+  const pieces = (CONSISTS[mode] ?? CONSISTS.bus).map((piece) => ({ ...piece }));
 
+  // Front to back, the whole centred on the vehicle's point.
+  let front = pieces.reduce((sum, piece) => sum + (piece.length ?? piece.link), 0) * size / 2;
+  for (const piece of pieces) {
+    piece.span = (piece.length ?? piece.link) * size;
+    piece.a = poseAt(front);
+    piece.b = poseAt(front - piece.span);
+    front -= piece.span;
+  }
+
+  // Couplings, under the cars.
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-
+  ctx.strokeStyle = shade(color, -0.45);
+  ctx.lineWidth = width * 0.4;
   ctx.beginPath();
-  if (mode === 'tram') {
-    roundedRect(ctx, -half, -halfWidth, length, width, halfWidth);
-  } else if (mode === 'metro') {
-    const nose = halfWidth * 0.9;
-    ctx.moveTo(half, 0);
-    ctx.lineTo(half - nose, -halfWidth);
-    ctx.lineTo(-half + nose, -halfWidth);
-    ctx.lineTo(-half, 0);
-    ctx.lineTo(-half + nose, halfWidth);
-    ctx.lineTo(half - nose, halfWidth);
+  for (const link of pieces.filter((piece) => piece.link)) {
+    ctx.moveTo(link.a[0], link.a[1]);
+    ctx.lineTo(link.b[0], link.b[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // The load, shared out from the back: the rear car fills first.
+  const cars = pieces.filter((piece) => piece.body && piece.body !== 'cab');
+  const filled = Math.min(1, Math.max(0, load)) * cars.length;
+  cars.forEach((car, index) => { car.fill = Math.min(1, Math.max(0, filled - (cars.length - 1 - index))); });
+
+  for (const piece of pieces) {
+    if (!piece.body) continue;
+    const [ax, ay] = piece.a;
+    const [bx, by] = piece.b;
+    const half = piece.span / 2;
+    const halfWidth = width / 2;
+    ctx.save();
+    ctx.translate((ax + bx) / 2, (ay + by) / 2);
+    ctx.rotate(Math.atan2(ay - by, ax - bx));
+
+    if (piece.body === 'cab') {
+      // The train's little squares — a cab at each end, a coupling between —
+      // darker, and outlined like the carriages so they read on the line.
+      const side = piece.span;
+      ctx.fillStyle = shade(color, -0.25);
+      ctx.strokeStyle = shade(color, -0.45);
+      ctx.lineWidth = 1;
+      ctx.fillRect(-half, -side / 2, side, side);
+      ctx.strokeRect(-half, -side / 2, side, side);
+      ctx.restore();
+      continue;
+    }
+
+    ctx.beginPath();
+    carPath(ctx, piece.body, half, halfWidth);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = shade(color, -0.45);
+    ctx.stroke();
+
+    if (piece.fill > 0) {
+      ctx.save();
+      ctx.clip(); // Inside the car's own outline, nose and all.
+      ctx.fillStyle = shade(color, -0.4);
+      ctx.fillRect(-half + 2, -halfWidth + 2, (piece.span - 4) * piece.fill, width - 4);
+      ctx.restore();
+    }
+
+    if (piece === cars[0]) {
+      // Direction chevron, light so it reads against the line colour.
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const tip = half - 2.5;
+      ctx.moveTo(tip - 3, -halfWidth * 0.55);
+      ctx.lineTo(tip, 0);
+      ctx.lineTo(tip - 3, halfWidth * 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/** One car's outline, its front towards +x. */
+function carPath(ctx, body, half, halfWidth) {
+  const nose = halfWidth * 0.9;
+  if (body === 'round') {
+    roundedRect(ctx, -half, -halfWidth, half * 2, halfWidth * 2, halfWidth);
+  } else if (body === 'noseFront' || body === 'noseBack') {
+    // Pointed at one end, like a pencil: the front of the leading car, the
+    // back of the last.
+    const sign = body === 'noseFront' ? 1 : -1;
+    ctx.moveTo(sign * half, 0);
+    ctx.lineTo(sign * (half - nose), -halfWidth);
+    ctx.lineTo(-sign * half, -halfWidth);
+    ctx.lineTo(-sign * half, halfWidth);
+    ctx.lineTo(sign * (half - nose), halfWidth);
     ctx.closePath();
   } else {
-    ctx.rect(-half, -halfWidth, length, width);
+    ctx.rect(-half, -halfWidth, half * 2, halfWidth * 2);
   }
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = shade(color, -0.45);
-  ctx.stroke();
-
-  // Train's cab boxes at both ends.
-  if (mode === 'train') {
-    const box = halfWidth * 0.8;
-    ctx.fillStyle = shade(color, -0.25);
-    ctx.fillRect(half, -box / 2, box, box);
-    ctx.fillRect(-half - box, -box / 2, box, box);
-  }
-
-  // Load: a dark inner bar growing from the back.
-  if (load > 0) {
-    ctx.fillStyle = shade(color, -0.4);
-    const inner = (length - 4) * Math.min(1, load);
-    ctx.fillRect(-half + 2, -halfWidth + 2, inner, width - 4);
-  }
-
-  // Direction chevron, light so it reads against the line colour.
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 1.4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  const tip = half - 2.5;
-  ctx.moveTo(tip - 3, -halfWidth * 0.55);
-  ctx.lineTo(tip, 0);
-  ctx.lineTo(tip - 3, halfWidth * 0.55);
-  ctx.stroke();
-
-  ctx.restore();
 }
 
 function roundedRect(ctx, x, y, width, height, radius) {

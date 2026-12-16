@@ -20,6 +20,7 @@ import { COLORS, RENDER, BUILD, DEMAND } from '../config.js';
 import { STRINGS } from '../ui/strings.js';
 import { formatMoney } from '../sim/economy.js';
 import { patienceFor } from '../sim/passengers.js';
+import { poseAlongRoute } from '../sim/vehicles.js';
 import { Network } from '../model/network.js';
 import {
   strokePath, drawLinePattern, drawVehicle, drawStop, drawInterchangeLink,
@@ -453,22 +454,35 @@ export function flowsPainter(game) {
 /** A stop, as opposed to a line or a piece of track. */
 const isStop = (object) => Boolean(object && object.waiting !== undefined && object.mode);
 
-/** Vehicles, on top of everything. */
+/**
+ * Vehicles, on top of everything: each as its mode's cars, every car on the
+ * route itself, so a tram, metro or train bends round corners (render/shapes.js).
+ */
 export function vehiclesPainter(game) {
   return (ctx, overlay) => {
     const zoomScale = Math.min(1.8, Math.max(0.7, overlay.map.getZoom() / 14));
+    const { frame } = game;
+    // Cars are sized in pixels; the route is in metres. One conversion a frame:
+    // a region is small enough for it to hold everywhere in it.
+    const [cx, cy] = overlay.project(frame.west, frame.south);
+    const [ex, ey] = overlay.project(frame.west + 100 / frame.mPerLon, frame.south);
+    const metresPerPixel = 100 / (Math.hypot(ex - cx, ey - cy) || 1);
+    const sideOffset = RENDER.LINE_OFFSET_PX / 2 * zoomScaleOf(overlay);
+
     for (const line of game.network.lines.values()) {
+      const road = isRoadMode(line.mode);
       for (const vehicle of line.vehicles) {
         if (!vehicle.lon && !vehicle.lat) continue;
+        const [x, y] = overlay.project(vehicle.lon, vehicle.lat);
+        if (x < -80 || y < -80 || x > overlay.width + 80 || y > overlay.height + 80) continue;
         // A bus or tram drives on its line, on its side of the road.
-        const [x, y] = isRoadMode(line.mode)
-          ? sidePoint(overlay, vehicle.lon, vehicle.lat, vehicle.bearing,
-            RENDER.LINE_OFFSET_PX / 2 * zoomScaleOf(overlay))
-          : overlay.project(vehicle.lon, vehicle.lat);
-        if (x < -40 || y < -40 || x > overlay.width + 40 || y > overlay.height + 40) continue;
-        drawVehicle(ctx, x, y, screenAngleOf(overlay, vehicle.lon, vehicle.lat, vehicle.bearing),
-          line.mode, line.color,
-          vehicle.load, zoomScale);
+        const poseAt = (ahead) => {
+          const pose = poseAlongRoute(vehicle, line, frame, ahead * metresPerPixel)
+            ?? { lon: vehicle.lon, lat: vehicle.lat, bearing: vehicle.bearing };
+          return road ? sidePoint(overlay, pose.lon, pose.lat, pose.bearing, sideOffset)
+            : overlay.project(pose.lon, pose.lat);
+        };
+        drawVehicle(ctx, poseAt, line.mode, line.color, vehicle.load, zoomScale);
       }
     }
   };

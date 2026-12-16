@@ -139,6 +139,59 @@ function updatePose(vehicle, line, frame) {
 }
 
 /**
+ * Where a point `offsetM` metres ahead of the vehicle on its route stands
+ * (behind it when negative), for drawing a tram, metro or train as cars that
+ * each follow the line round its corners (Alex, Dec 16 2026). It runs on
+ * into the next or previous hop, round a loop's end to its start; past either
+ * end of a line that turns back, it carries straight on, as a train's last
+ * car stands beyond the end of the platform.
+ *
+ * @returns {{lon:number, lat:number, bearing:number}|null}
+ */
+export function poseAlongRoute(vehicle, line, frame, offsetM) {
+  const { direction } = vehicle;
+  const hops = stopOrder(line, direction).length - 1;
+  let hop = vehicle.hop;
+  let distance = vehicle.progress + offsetM;
+  for (let guard = 0; guard < 64; guard++) {
+    const segment = segmentFor(line, direction, hop);
+    if (!segment) return null;
+    const length = segment.lengthM;
+    let beyond = 0;
+    if (distance < 0) {
+      const previous = hop > 0 ? hop - 1 : line.loop ? hops - 1 : null;
+      if (previous !== null && segmentFor(line, direction, previous)) {
+        hop = previous;
+        distance += segmentFor(line, direction, hop).lengthM;
+        continue;
+      }
+      beyond = distance;
+      distance = 0;
+    } else if (distance > length) {
+      const next = hop < hops - 1 ? hop + 1 : line.loop ? 0 : null;
+      if (next !== null && segmentFor(line, direction, next)) {
+        distance -= length;
+        hop = next;
+        continue;
+      }
+      beyond = distance - length;
+      distance = length;
+    }
+    // Direction 1 walks the same polyline backwards, as in updatePose.
+    const forward = direction === 0;
+    const pose = pointAlong(segment, frame, forward ? distance : length - distance);
+    if (!pose) return null;
+    const bearing = forward ? pose.bearing : pose.bearing + Math.PI;
+    return {
+      lon: pose.lon + Math.cos(bearing) * beyond / frame.mPerLon,
+      lat: pose.lat + Math.sin(bearing) * beyond / frame.mPerLat,
+      bearing,
+    };
+  }
+  return null;
+}
+
+/**
  * Point and heading at a distance along a segment's polyline.
  *
  * Cumulative lengths are computed once and cached on the segment, because this

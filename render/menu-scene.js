@@ -81,6 +81,10 @@ export function mountMenuScene(canvas, { signal } = {}) {
   }
 
   /** Point and heading at a distance along a line. */
+  /**
+   * The point `distance` along a line's path. Past either end it carries
+   * straight on, so the last car of a tram at its terminus stands beyond it.
+   */
   function along(line, distance) {
     const { points, lengths } = line;
     let i = 1;
@@ -88,7 +92,7 @@ export function mountMenuScene(canvas, { signal } = {}) {
     const [ax, ay] = points[i - 1];
     const [bx, by] = points[i];
     const span = lengths[i] - lengths[i - 1] || 1;
-    const t = Math.min(1, Math.max(0, (distance - lengths[i - 1]) / span));
+    const t = (distance - lengths[i - 1]) / span;
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, angle: Math.atan2(by - ay, bx - ax) };
   }
 
@@ -162,9 +166,12 @@ export function mountMenuScene(canvas, { signal } = {}) {
     }
     for (const line of lines) {
       for (const vehicle of line.vehicles) {
-        const { x, y, angle } = along(line, vehicle.at);
-        drawVehicle(ctx, x, y, vehicle.direction < 0 ? angle + Math.PI : angle,
-          line.mode, line.color, vehicle.load, scale * 1.8);
+        // Ahead is the way it is going, which on a shuttle's way back is down the path.
+        const poseAt = (ahead) => {
+          const { x, y } = along(line, vehicle.at + ahead * vehicle.direction);
+          return [x, y];
+        };
+        drawVehicle(ctx, poseAt, line.mode, line.color, vehicle.load, scale * 1.8);
       }
     }
   }

@@ -27,7 +27,8 @@ import { Economy, costRecovery } from '../sim/economy.js';
 import { moodOf } from '../ui/mood-border.js';
 import { RENDER } from '../config.js';
 import { Game } from '../sim/game.js';
-import { Vehicle, cycleOf, phaseOf } from '../sim/vehicles.js';
+import { Vehicle, cycleOf, phaseOf, poseAlongRoute } from '../sim/vehicles.js';
+import { drawVehicle } from '../render/shapes.js';
 import { placeDot, patienceFor } from '../sim/passengers.js';
 import { stopOrder, hopSeconds, segmentFor } from '../sim/routing.js';
 import { Clock } from '../sim/clock.js';
@@ -194,6 +195,7 @@ export function runPhase7Tests(check, near) {
   runImportFixes(check, near);
   runNamesAndSpacing(check, near);
   runStopPairs(check, near);
+  runConsists(check, near);
 
   // ─── Ferry groundwork ───────────────────────────────────────────────────
   {
@@ -1151,4 +1153,78 @@ function runStopPairs(check, near) {
       Math.round(choice(3050)) === 1100, `${choice(3050)}`);
     check('…but not a long way round', Math.round(choice(3500)) === 1000, `${choice(3500)}`);
   }
+}
+
+/**
+ * Trams, metros and trains drawn as cars that follow the line round corners
+ * (Alex, Dec 16 2026): where a point a distance along a vehicle's route
+ * stands, and the cars laid along it.
+ */
+function runConsists(check, near) {
+  const { frame } = newGame();
+  const at = (...xy) => frame.toLonLat(...xy);
+  const segment = (...points) => {
+    const lonLat = points.map((p) => at(...p));
+    let lengthM = 0;
+    for (let i = 1; i < points.length; i++) {
+      lengthM += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    }
+    return { points: lonLat, lengthM };
+  };
+  // Out and back, three stops: an L-shaped first hop turning at (1100, 1000), then straight on.
+  const line = {
+    loop: false, stops: ['a', 'b', 'c'],
+    segments: [segment([1000, 1000], [1100, 1000], [1100, 1100]), segment([1100, 1100], [1200, 1100])],
+  };
+  const where = (vehicle, offset) => {
+    const pose = poseAlongRoute(vehicle, line, frame, offset);
+    const [x, y] = frame.toLocal(pose.lon, pose.lat);
+    return { x, y, bearing: pose.bearing };
+  };
+  const nearPoint = (name, got, x, y) => check(name, Math.hypot(got.x - x, got.y - y) < 0.05,
+    `got ${got.x.toFixed(2)}, ${got.y.toFixed(2)}; wanted ${x}, ${y}`);
+
+  const corner = { direction: 0, hop: 0, progress: 100 };
+  nearPoint('a car behind a vehicle at a corner stands on the route behind it', where(corner, -10), 1090, 1000);
+  nearPoint('…and one ahead, round the corner, on the route ahead', where(corner, 10), 1100, 1010);
+  near('…facing the way the route goes there', where(corner, 10).bearing, Math.PI / 2, 1e-6);
+  nearPoint('ahead runs on into the next hop', where({ direction: 0, hop: 0, progress: 195 }, 10), 1105, 1100);
+  nearPoint('behind runs back into the previous hop', where({ direction: 0, hop: 1, progress: 5 }, -10), 1100, 1095);
+  nearPoint('past the start of a line that turns back, it carries straight on',
+    where({ direction: 0, hop: 0, progress: 0 }, -20), 980, 1000);
+  nearPoint('…and past its end', where({ direction: 0, hop: 1, progress: 100 }, 20), 1220, 1100);
+  nearPoint('on the way back, ahead is back down the line', where({ direction: 1, hop: 0, progress: 10 }, 10), 1180, 1100);
+  const loop = { loop: true, stops: ['a', 'b'], segments: [line.segments[0], segment([1100, 1100], [1000, 1100], [1000, 1000])] };
+  const behindLoop = poseAlongRoute({ direction: 0, hop: 0, progress: 5 }, loop, frame, -10);
+  const [lx, ly] = frame.toLocal(behindLoop.lon, behindLoop.lat);
+  nearPoint('on a loop, behind the first hop is the end of the last', { x: lx, y: ly }, 1000, 1005);
+
+  // The cars, laid along a path that turns a right angle at the vehicle's middle.
+  const recorder = () => {
+    const calls = { translate: [], rotate: [], fillRect: 0 };
+    const ctx = new Proxy({}, {
+      get: (target, key) => (key in target ? target[key] : (...args) => {
+        if (key === 'translate') calls.translate.push(args);
+        if (key === 'rotate') calls.rotate.push(args[0]);
+        if (key === 'fillRect') calls.fillRect++;
+      }),
+      set: (target, key, value) => { target[key] = value; return true; },
+    });
+    return { ctx, calls };
+  };
+  const lShape = (ahead) => (ahead >= 0 ? [0, ahead] : [ahead, 0]);
+  const cars = (mode, load = 0) => {
+    const { ctx, calls } = recorder();
+    drawVehicle(ctx, lShape, mode, '#3366CC', load, 1);
+    return calls;
+  };
+  check('a bus is one car, a tram two, a metro three, a train two carriages between three squares',
+    cars('bus').rotate.length === 1 && cars('tram').rotate.length === 2 && cars('metro').rotate.length === 3
+      && cars('train').rotate.length === 5);
+  const tram = cars('tram');
+  near('round a corner the leading car turns with the line', tram.rotate[0], Math.PI / 2, 1e-9);
+  near('…while the car behind still follows the line it came along', tram.rotate[1], 0, 1e-9);
+  check('…each car on the line itself, not cutting the corner',
+    tram.translate.every(([x, y]) => Math.abs(x) < 1e-9 || Math.abs(y) < 1e-9), JSON.stringify(tram.translate));
+  check('a half-full tram fills its rear car first', cars('tram', 0.5).fillRect === 1 && cars('tram', 1).fillRect === 2);
 }
