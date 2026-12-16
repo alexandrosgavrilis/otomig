@@ -20,6 +20,7 @@
 
 import { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO } from '../config.js';
 import { Clock } from './clock.js';
+import { musicMeasures, musicTier, fullTracksNeed } from './music.js';
 
 /**
  * What a change invalidates:
@@ -76,6 +77,10 @@ export const TUNABLES = [
   // Read by the soundtrack every tick, against "Trips served" below.
   { group: 'music', path: 'AUDIO.MUSIC_INSTRUMENTS_AT', min: 0, max: 0.5, step: 0.005, scale: 100, unit: '%', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC_FULL_AT', min: 0, max: 0.8, step: 0.005, scale: 100, unit: '%', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_FULL_COVERAGE', min: 0, max: 1, step: 0.05, scale: 100, unit: '%', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_FULL_MIN_RESULT', min: -1e6, max: 1e6, step: 10e3, scale: 1e-3, unit: 'k€', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_TWO_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
+  { group: 'music', path: 'AUDIO.MUSIC_THREE_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC', min: 0, max: 1, step: 0.05, affects: 'live' },
 ];
 
@@ -233,6 +238,7 @@ export function readout(game) {
     if (value < 1) { satisfactionSum += value; unhappyPairs++; }
   }
   const people = (dots) => dots * game.passengersPerDot;
+  const music = musicMeasures(game);
 
   return {
     // The pair rate is in people per sim second; a day is 18 h of service.
@@ -247,5 +253,10 @@ export function readout(game) {
     meanUnhappySatisfaction: unhappyPairs ? satisfactionSum / unhappyPairs : 1,
     coverage: game.demand.coverageFraction(),
     servedShare: game.demand.servedShare(),
+    // The music's figures. Its tier here ignores the step-down margin.
+    runningResult: music.result,
+    modes: `${music.modes} / ${music.modesNeeded}`,
+    musicTier: musicTier(music),
+    fullTracksNeed: fullTracksNeed(music),
   };
 }

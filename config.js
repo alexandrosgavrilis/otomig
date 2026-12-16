@@ -942,19 +942,28 @@ export const AUDIO = {
    */
   SOUNDTRACK_URLS: ['music/soundtrack/', 'https://alexandrosgavrilis.github.io/otomig-music/'],
   /**
-   * How much transport the region gets, as the share of all its residents'
-   * trips that the network serves (DemandModel.servedShare): per head, so a
-   * few lines can fill a small town and barely start a city. Silence until a
-   * line serves anyone (an ambient sound may go there one day), then a
-   * bassline; the instruments from the first share here, the full tracks —
-   * some of which play only then — from the second (Alex, Dec 15 2026).
+   * When the music grows (sim/music.js). Silence until a line serves anyone
+   * (an ambient sound may go there one day), then a bassline. The
+   * instruments come with the share of all the region's trips the network
+   * serves (DemandModel.servedShare) — per head, so a few lines can fill a
+   * small town and barely start a city (Alex, Dec 15 2026). The full tracks,
+   * some of which play only then, take more gameplay (Dec 16): a higher
+   * share, most residents near a stop, last month's running result above
+   * MUSIC_FULL_MIN_RESULT, and as many kinds of transport as the place's
+   * year-round population calls for — one, two from the first size here,
+   * three from the second.
    */
-  MUSIC_INSTRUMENTS_AT: 0.1,
-  MUSIC_FULL_AT: 0.25,
+  MUSIC_INSTRUMENTS_AT: 0.25,
+  MUSIC_FULL_AT: 0.4,
+  MUSIC_FULL_COVERAGE: 0.65,
+  MUSIC_FULL_MIN_RESULT: 0,
+  MUSIC_TWO_MODES_FROM: 100000,
+  MUSIC_THREE_MODES_FROM: 400000,
   /**
-   * Falling back takes the share dropping below this fraction of a tier's
-   * threshold, so one bad day does not drop the music; and it waits for the
-   * song to end, where rising steps up mid-song.
+   * Falling back takes the share (and, from the full tracks, the coverage)
+   * dropping below this fraction of its threshold, so one bad day does not
+   * drop the music; and it waits for the song to end, where rising steps up
+   * mid-song.
    */
   MUSIC_STEP_DOWN: 0.8,
   /** Seconds a mid-song step up takes to blend into the fuller version. */

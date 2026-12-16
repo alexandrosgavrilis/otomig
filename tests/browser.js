@@ -1345,6 +1345,9 @@ try {
       const { setTunable } = await import('/sim/tuning.js');
       setTunable(window.otomig.game, 'AUDIO.MUSIC_INSTRUMENTS_AT', 0.0001);
       setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_AT', 0.0002);
+      // The full tracks' other conditions too: no month has closed yet.
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_COVERAGE', 0);
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_MIN_RESULT', -1e6);
     });
     await page.waitForFunction(() => window.otomig.soundtrack.state.version === 3, null, { timeout: 10000 })
       .catch(() => {});
@@ -1354,7 +1357,8 @@ try {
       JSON.stringify(stepped));
     await page.evaluate(async () => {
       const { setTunable, defaultOf } = await import('/sim/tuning.js');
-      for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT']) {
+      for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC_FULL_COVERAGE',
+        'AUDIO.MUSIC_FULL_MIN_RESULT']) {
         setTunable(window.otomig.game, path, defaultOf(path));
       }
     });

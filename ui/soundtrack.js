@@ -1,9 +1,9 @@
 /**
  * The soundtrack in a game: music that grows with the network (Alex, Dec 15
  * 2026). Silent until a line serves anyone, then a bassline, then the
- * instruments, then the full tracks, as the share of the region's trips the
- * network serves passes AUDIO's thresholds — a share per head, so a few bus
- * lines can fill a small island town and barely start Athens.
+ * instruments, then the full tracks, by the rules in sim/music.js: the share
+ * of the region's trips the network serves — per head, so a small island town
+ * gets there sooner than Athens — and, for the full tracks, more besides.
  *
  * The songs come from the soundtrack site (tools/build-music.js, HANDOFF.md
  * §36), one at a time: a song plays in each tier it has a file for, and
@@ -23,24 +23,8 @@
  */
 
 import { AUDIO } from '../config.js';
+import { musicMeasures, musicTier } from '../sim/music.js';
 import { loadAudioSettings, onAudioSettings } from './audio-settings.js';
-
-/**
- * The tier the music should be in for a served share: 0 silence, 1 bassline,
- * 2 instruments, 3 full. Leaving a tier takes falling below MUSIC_STEP_DOWN
- * of its threshold, so a share hovering at one does not flicker.
- * @param {number} share DemandModel.servedShare()
- * @param {number} [current] the tier the music is in now
- */
-export function musicTier(share, current = 0) {
-  if (!(share > 0)) return 0;
-  let tier = 1;
-  for (const [index, at] of [AUDIO.MUSIC_INSTRUMENTS_AT, AUDIO.MUSIC_FULL_AT].entries()) {
-    const level = index + 2;
-    if (share >= (current >= level ? at * AUDIO.MUSIC_STEP_DOWN : at)) tier = level;
-  }
-  return tier;
-}
 
 /**
  * Pick a song for a tier, not one of the last few played.
@@ -216,7 +200,7 @@ export function mountSoundtrack(game, { signal } = {}) {
   }, { signal });
 
   game.onTick(() => {
-    tier = musicTier(game.demand.servedShare(), tier);
+    tier = musicTier(musicMeasures(game), tier);
     if (!context || context.state !== 'running') return;
     if (volume() !== lastVolume) {
       lastVolume = volume();

@@ -10,6 +10,7 @@
  */
 
 import { STRINGS } from './strings.js';
+import { formatMoney } from '../sim/economy.js';
 import {
   TUNABLES, resolvePath, readPath, defaultOf, setTunable, overrides, resetAll,
   exportText, saveCurrent, readout,
@@ -165,6 +166,11 @@ export function mountTuning(root, badgeSlot, game) {
       meanUnhappySatisfaction: (v) => v.toFixed(2),
       coverage: (v) => `${Math.round(v * 100)}%`,
       servedShare: (v) => `${(v * 100).toFixed(1)}%`,
+      runningResult: (v) => formatMoney(v),
+      modes: (v) => v,
+      musicTier: (v) => STRINGS.tuning.musicTiers[v],
+      fullTracksNeed: (v) => (v.length ? v.map((key) => STRINGS.tuning.fullTracksNeed[key]).join(', ')
+        : STRINGS.tuning.fullTracksNeed.nothing),
     };
     for (const element of panel.querySelectorAll('[data-readout]')) {
       const key = element.dataset.readout;

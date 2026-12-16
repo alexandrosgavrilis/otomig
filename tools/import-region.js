@@ -23,6 +23,11 @@
  *      node tools/import-region.js 22.748 38.012 5 /tmp/kiato.json
  *
  * One import of one small region. Do not loop it.
+ *
+ * When overpass-api.de is at capacity (502 "all query workers are busy"),
+ * OVERPASS_MIRROR sends the import's queries to another public instance;
+ * VK's worked on Dec 16 2026 when the others were down:
+ *   OVERPASS_MIRROR=https://maps.mail.ru/osm/tools/overpass/api/interpreter node tools/import-region.js …
  */
 
 import { chromium } from 'playwright';
@@ -50,6 +55,12 @@ for (let i = 0; i < 50; i++) {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+if (process.env.OVERPASS_MIRROR) {
+  await page.context().route(/overpass-api\.de\/api\/interpreter/, async (route) => {
+    const response = await route.fetch({ url: process.env.OVERPASS_MIRROR, timeout: 600000 });
+    await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
+  });
+}
 const errors = [];
 page.on('pageerror', (error) => errors.push(String(error)));
 

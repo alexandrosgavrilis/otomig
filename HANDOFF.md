@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Dec 15, 2026 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 16, 2026 — after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -24,7 +24,7 @@ The region comes out identical — same 51,700 buildings and 502,376 residents f
 | | |
 | --- | --- |
 | **Next** | **Alex's play-test.** Open the tuning panel with **`**, change what feels wrong, press *Copy changes* and hand the list over; it becomes the new defaults in [config.js](config.js). The questions most worth answering are in §15. After that: bug fixes and the spec's polish list (side-by-side offsets for shared track, performance, small UX fixes). |
-| **Done, Dec 15** | The soundtrack (§36): silence, bassline, instruments, full tracks, by trips served per head; its own repository on Pages; `npm run music`. **Its thresholds are measured on the fixture only** — the real-region check (Lefkada, central Athens) is still to do. |
+| **Done, Dec 15–16** | The soundtrack (§36): silence, bassline, instruments, full tracks, by trips served per head; its own repository on Pages; `npm run music`. Retuned on Lefkada after Alex's listen, the full tracks now gated on more than the share (§37). **Still to measure: a big city** (central Athens). |
 | **Done, Oct 16 (evening)** | Phase 5 (§11), Phase 6 with intercity (§14), the tuning panel (§15). |
 | **Done, Oct 17** | Alex's first play-test list, all 14 items (§18): contour specks gone and the sea from OSM's coastline; a steady heat map that ignores unserved stops; vehicles facing their way; a day bar; bulldozing a stop at a time; undo and Finish buttons for touch; dragging stops; Patras's narrow-gauge railway; request stops; flows per stop; buildings far from roads make no demand; one-way streets. **Regions imported before this are re-fetched once when next chosen.** |
 | **Done, Oct 16 (night)** | Capacity counted in people; the dot sized to cap what is drawn at ~200; the legend; timetable-aware waiting; the Flows layer; which clock each number uses (§16). Ferry groundwork (§17). |
@@ -90,7 +90,7 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 801 logic assertions, plain Node, no dependencies
+npm test                            # 810 logic assertions, plain Node, no dependencies
 npm run test:browser                # 201 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 24 assertions against a REAL import — hits live OSM services
@@ -1185,13 +1185,13 @@ Alex found eighteen tracks on Newgrounds and split eleven of them into stems —
 **How it plays** ([ui/soundtrack.js](ui/soundtrack.js)):
 
 - **What it listens to:** `DemandModel.servedShare()` — the trips a day the network serves over the trips a day the whole region makes (every resident × `TRIPS_PER_RESIDENT`, reached by a stop or not). Per head by construction: twice the people with the same network is the same share (a test holds it), so a few lines can fill a small town and barely start Athens. It counts only what the network connects, so it rewards joining places up over scattering stops, and it falls with satisfaction and a dearer fare. Alex's choice; if it does not feel right in play, we look for another.
-- **Tiers:** silence until a line serves anyone — **Alex's decision for now; an ambient track or sound may go there in future** — then the bassline, the instruments from `AUDIO.MUSIC_INSTRUMENTS_AT` (10%), the full tracks from `AUDIO.MUSIC_FULL_AT` (25%). Both, and the music volume, are on the ` panel under *Music*, and its readout shows *Trips served, of the region's*.
+- **Tiers:** silence until a line serves anyone — **Alex's decision for now; an ambient track or sound may go there in future** — then the bassline, then the instruments, then the full tracks. *The first thresholds, 10% and 25% of trips served, were too easy on Lefkas: §37 has the rule now.*
 - **Rising steps up mid-song:** the same song's fullest version the tier allows, started on the same sample and blended in over 2 s — the stems are aligned to the sample with their full mixes (cross-correlated: 0 ms, in ffmpeg and in Chromium's own decoder). **Falling waits for the song to end**, and needs the share below 80% of the threshold, so a bad day does not drop the music.
 - **Songs:** each tier's playlist is the songs with a file in it; none of the last three again. 2 s between songs; the next one is fetched 30 s before the current ends, and the first bassline as soon as a game starts — a buffer decodes only once the whole file is in, so without that the first line would open to a download instead of music.
 - **Web Audio buffers, not an `<audio>` element** like the menu's, because only a decoded buffer starts on the exact sample a step up needs. The cost is memory: about 70 MB for a three-minute song decoded, twice that during a 2 s blend. Only the playing song is ever decoded.
 - **Mute music** covers it, from either menu: [ui/audio-settings.js](ui/audio-settings.js) now tells listeners when a switch changes.
 
-**The thresholds are measured on the fixture only** (a 42,000-resident town; `tools/probe-balance.js` now prints the share):
+**First measured on the fixture** (a 42,000-resident town; `tools/probe-balance.js` now prints the share) — superseded by §37's Lefkada figures:
 
 | network | served share |
 | --- | --- |
@@ -1231,3 +1231,37 @@ So on a town that size the bassline comes with the first line, one real line bri
 - **Not fixed:** if starting a game throws, the new-game screen's error box crashes too — the screen is already gone — and the real error is hidden behind "Cannot set properties of null (setting 'hidden')". A temporary `console.error` in that catch in [ui/new-game.js](ui/new-game.js) shows it.
 
 Tests: [tests/music.js](tests/music.js) (27: the share, per head; the tiers and their step-down; picking; the panel; the credits) and five browser checks against a stand-in soundtrack — silent before a line, a bassline once one runs, the same song stepping up in place, and Mute music stopping and restarting it.
+
+## 37. The full tracks take more gameplay — Dec 16 2026
+
+**Alex's first listen, on Lefkas** (a region imported before §36, which makes no difference — the figures are worked out live): two bus lines, sometimes one, reached the full tracks. He wants the instruments at about two lines, the full tracks at about three *and more gameplay than lines alone*, with demand still unserved around the town even though its dense core was covered. He suggested profitability, how much is served, and how many kinds of transport are used, lenient in small places.
+
+**The rule now** ([sim/music.js](sim/music.js), shared by the player, the tuning panel and the tests):
+
+| tier | needs |
+| --- | --- |
+| silence | no line serving anyone |
+| bassline | any trips served |
+| instruments | **25%** of the region's trips served (`MUSIC_INSTRUMENTS_AT`, was 10%) |
+| full tracks | **40%** served (`MUSIC_FULL_AT`, was 25%), **and** 65% of residents near a stop (`MUSIC_FULL_COVERAGE`), **and** last month's running result above €0 (`MUSIC_FULL_MIN_RESULT`), **and** enough kinds of transport: 1, or 2 from 100,000 year-round residents, 3 from 400,000 (`MUSIC_TWO_MODES_FROM`, `MUSIC_THREE_MODES_FROM`) |
+
+- **The running result** is fares, intercity, advertising and subsidy against running and maintenance — **not** construction or loans, which `lastMonthNet` includes: building a line must not count as a month in the red. A new game has no closed month, so no full tracks in its first month. The ledger is kept in Creative too, so the rule holds there.
+- **Leaving the full tracks** needs the share or the coverage below 80% of its threshold (or a month in the red, or a mode gone), and happens between songs.
+- **All six numbers are on the ` panel** under *Music*. Its readout adds *Running result, last month*, *Kinds of transport* (used / needed), *Music, by these figures* and **Full tracks still need** — e.g. "more residents covered, a month in the green" — so a player tuning by ear can see which condition holds the music back.
+
+**Measured on Lefkada** (6 km square at 20.7085, 38.83: 34,914 modelled residents; one bus a line; two months after each line; [tools/probe-music.js](tools/probe-music.js)):
+
+| lines (9 stops, from a shared hub) | served | covered | running result | music |
+| --- | --- | --- | --- | --- |
+| 1 | 14% | 49% | +€58k/month | bassline |
+| 2 | 16% | 50% | +€46k | bassline |
+| 3 | 33% | 67% | +€136k | instruments |
+| 4 | 61% | 82% | +€228k | full |
+
+The probe's lines are cruder and shorter than a player's — Alex's one line sometimes passed 25% on its own — so in play each tier comes about a line sooner: instruments at two lines, the full tracks at about three that reach beyond the old town. The fixture town behaves alike (full at four 14-stop lines, 83% covered). **On Lefkada the money condition rarely bites**: buses pay from the first line at Normal, and narrowly at Hard in the tourist profile. It will matter in a big network. The probe also caught the share falling from 32% to 25% at four lines on Hard, as one bus a line overflowed and passengers gave up — the music calming when the network struggles, as meant.
+
+**Still to measure: a big city.** Central Athens has 500,000 residents in 5 km, so it needs three kinds of transport and a network serving 40% of half a million people's trips. That is the intent (booming city, big network), but nobody has checked it is reachable.
+
+**Overpass was down again** (502 at overpass-api.de; kumi.systems and private.coffee 500). `tools/import-region.js` now takes `OVERPASS_MIRROR=<interpreter URL>` to send its queries elsewhere; VK's `https://maps.mail.ru/osm/tools/overpass/api/interpreter` imported Lefkada in 54 s. The game itself still uses overpass-api.de only.
+
+Tests: 810 logic (the full tracks' four conditions, the modes by population, the running result leaving out building and loans, no full tracks before a month has closed) and 201 browser.

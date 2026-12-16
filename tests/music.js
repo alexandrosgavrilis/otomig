@@ -1,6 +1,7 @@
 /**
- * The soundtrack's logic (HANDOFF.md §36): the share of the region's trips the
- * network serves, the tier the music plays in for it, and the song picked.
+ * The soundtrack's logic (HANDOFF.md §36–37): the share of the region's trips
+ * the network serves, the tier the music plays in (sim/music.js), and the song
+ * picked.
  * Playing the music needs a browser; tests/browser.js covers that.
  */
 
@@ -12,7 +13,8 @@ import { AUDIO, DEMAND } from '../config.js';
 import { reviveRegion } from '../model/region.js';
 import { Game } from '../sim/game.js';
 import { readout } from '../sim/tuning.js';
-import { musicTier, pickSong } from '../ui/soundtrack.js';
+import { musicMeasures, musicTier, fullTracksNeed, modesNeeded } from '../sim/music.js';
+import { pickSong } from '../ui/soundtrack.js';
 import { STRINGS } from '../ui/strings.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,17 +65,50 @@ export function runMusicTests(check, near) {
     const two = AUDIO.MUSIC_INSTRUMENTS_AT;
     const three = AUDIO.MUSIC_FULL_AT;
     const down = AUDIO.MUSIC_STEP_DOWN;
+    // A network that meets every condition for the full tracks but the share.
+    const at = (share, changes = {}) => ({
+      share, coverage: 1, result: 1000, modes: 1, modesNeeded: 1, ...changes,
+    });
     check('the thresholds rise: instruments before the full tracks', two > 0 && three > two && down > 0 && down < 1);
-    check('no share, no music', musicTier(0) === 0 && musicTier(0, 3) === 0);
-    check('any share at all is a bassline', musicTier(1e-6) === 1);
-    check('the instruments come in at their threshold', musicTier(two) === 2 && musicTier(two * 0.99) === 1);
-    check('the full tracks come in at theirs', musicTier(three) === 3 && musicTier(three * 0.99) === 2);
-    check('falling just under a threshold keeps the tier', musicTier(three * (down + 0.01), 3) === 3
-      && musicTier(two * (down + 0.01), 2) === 2);
-    check('…falling well under drops it', musicTier(three * (down - 0.01), 3) === 2
-      && musicTier(two * (down - 0.01), 2) === 1);
-    check('…and rising just past a lower tier\'s step-down line does not reach it', musicTier(two * (down + 0.01), 1) === 1);
-    check('a crash from the top goes straight to where the share is', musicTier(two * 0.5, 3) === 1);
+    check('no share, no music', musicTier(at(0)) === 0 && musicTier(at(0), 3) === 0);
+    check('any share at all is a bassline', musicTier(at(1e-6)) === 1);
+    check('the instruments come in at their threshold', musicTier(at(two)) === 2 && musicTier(at(two * 0.99)) === 1);
+    check('the full tracks come in at theirs', musicTier(at(three)) === 3 && musicTier(at(three * 0.99)) === 2);
+    check('falling just under a threshold keeps the tier', musicTier(at(three * (down + 0.01)), 3) === 3
+      && musicTier(at(two * (down + 0.01)), 2) === 2);
+    check('…falling well under drops it', musicTier(at(three * (down - 0.01)), 3) === 2
+      && musicTier(at(two * (down - 0.01)), 2) === 1);
+    check('…and rising just past a lower tier\'s step-down line does not reach it',
+      musicTier(at(two * (down + 0.01)), 1) === 1);
+    check('a crash from the top goes straight to where the share is', musicTier(at(two * 0.5), 3) === 1);
+
+    // The full tracks take more than the share (Alex, Dec 16 2026).
+    const coverage = AUDIO.MUSIC_FULL_COVERAGE;
+    check('the full tracks need most residents near a stop',
+      musicTier(at(1, { coverage: coverage * 0.99 })) === 2
+      && fullTracksNeed(at(1, { coverage: coverage * 0.99 })).join() === 'coverage');
+    check('…kept while the coverage stays above its step-down line',
+      musicTier(at(1, { coverage: coverage * (down + 0.01) }), 3) === 3);
+    check('…a month in the green', musicTier(at(1, { result: AUDIO.MUSIC_FULL_MIN_RESULT })) === 2
+      && fullTracksNeed(at(1, { result: -5 })).join() === 'result');
+    check('…and enough kinds of transport', musicTier(at(1, { modes: 1, modesNeeded: 2 })) === 2
+      && fullTracksNeed(at(1, { modes: 2, modesNeeded: 3 })).join() === 'modes');
+    check('…and say all they still need', fullTracksNeed(at(0, { coverage: 0, result: 0, modes: 0 })).join()
+      === 'share,coverage,result,modes');
+    check('a town needs one kind of transport, a city more',
+      modesNeeded(AUDIO.MUSIC_TWO_MODES_FROM - 1) === 1 && modesNeeded(AUDIO.MUSIC_TWO_MODES_FROM) === 2
+      && modesNeeded(AUDIO.MUSIC_THREE_MODES_FROM) === 3);
+
+    // Read off a real game.
+    const game = newGame();
+    buildLine(game, [[1600, 2800], [2600, 2800], [3400, 2800]]);
+    game.demand.refreshIfNeeded(game.clock, game.economy.fareMultiplier);
+    const fresh = musicMeasures(game);
+    check('a new game has no month in the green yet, so no full tracks', fresh.result === 0
+      && fullTracksNeed(fresh).includes('result'), JSON.stringify(fresh));
+    check('one bus line is one kind of transport', fresh.modes === 1, JSON.stringify(fresh));
+    game.economy.lastMonth = { ...game.economy.lastMonth, tickets: 5000, running: -3000, construction: -1e6, loans: -1e5 };
+    near('the running result leaves out building and loans', musicMeasures(game).result, 2000, 1e-9);
   }
 
   // ─── Picking a song ─────────────────────────────────────────────────────

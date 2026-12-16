@@ -338,6 +338,10 @@ export const STRINGS = {
       'INTERCITY.DROP_FRACTION': 'Share who get off',
       'AUDIO.MUSIC_INSTRUMENTS_AT': 'Instruments from trips served',
       'AUDIO.MUSIC_FULL_AT': 'Full tracks from trips served',
+      'AUDIO.MUSIC_FULL_COVERAGE': '…and residents covered',
+      'AUDIO.MUSIC_FULL_MIN_RESULT': '…and a running result above',
+      'AUDIO.MUSIC_TWO_MODES_FROM': '…and two kinds of transport from',
+      'AUDIO.MUSIC_THREE_MODES_FROM': '…and three from',
       'AUDIO.MUSIC': 'Music volume',
     },
     readout: {
@@ -352,6 +356,16 @@ export const STRINGS = {
       meanUnhappySatisfaction: '…their mean satisfaction',
       coverage: 'Residents covered',
       servedShare: 'Trips served, of the region\'s',
+      runningResult: 'Running result, last month',
+      modes: 'Kinds of transport, of those the full tracks need',
+      musicTier: 'Music, by these figures',
+      fullTracksNeed: 'Full tracks still need',
+    },
+    musicTiers: ['Silence', 'Bassline', 'Instruments', 'Full tracks'],
+    fullTracksNeed: {
+      share: 'more trips served', coverage: 'more residents covered',
+      result: 'a month in the green', modes: 'another kind of transport',
+      nothing: 'nothing',
     },
   },
 
