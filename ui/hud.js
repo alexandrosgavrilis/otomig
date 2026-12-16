@@ -15,10 +15,52 @@ import { formatMoney, formatCount } from '../sim/economy.js';
 import { formatDate } from '../sim/clock.js';
 import { STRINGS } from './strings.js';
 
-export function mountHud(root, game) {
+/** A stock ticker's arrows: up for a gain, down for a loss. */
+const ARROWS = {
+  up: '<svg class="trend-arrow" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M5 1L9.5 9H.5z" fill="currentColor"/></svg>',
+  down: '<svg class="trend-arrow" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M.5 1h9L5 9z" fill="currentColor"/></svg>',
+};
+
+/**
+ * Money as a stock ticker shows it: a green ▲ for a gain, a red ▼ for a
+ * loss, a dash for nothing yet (Alex, Dec 16 2026 — so a player sees at a
+ * glance how the network is doing, and why the music is where it is).
+ * Rewritten only when what it shows changes, since it runs every frame.
+ */
+export function renderTrend(element, amount) {
+  const trend = amount > 0 ? 'up' : amount < 0 ? 'down' : 'flat';
+  const text = trend === 'flat' || !Number.isFinite(amount) ? '—' : formatMoney(amount);
+  if (element.dataset.shown === `${trend}${text}`) return;
+  element.dataset.shown = `${trend}${text}`;
+  element.dataset.trend = trend;
+  // Plain text after the arrow: the top bar styles a stat's spans as its caption.
+  element.innerHTML = ARROWS[trend] ?? '';
+  element.append(text);
+}
+
+/**
+ * The balance's colour, outside Creative: red while it is below the money
+ * the game began with; otherwise green when last month beat the month
+ * before, red when it fell short, and plain until two months have closed.
+ * @param {object} stats `Game.stats`
+ * @returns {'up'|'down'|'flat'}
+ */
+export function balanceTrend(stats) {
+  if (!Number.isFinite(stats.balance)) return 'flat';
+  if (stats.balance < stats.startingCapital) return 'down';
+  if (stats.previousMonthNet === null || stats.lastMonthNet === stats.previousMonthNet) return 'flat';
+  return stats.lastMonthNet > stats.previousMonthNet ? 'up' : 'down';
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {import('../sim/game.js').Game} game
+ * @param {{ticker?: HTMLElement}} [options] `ticker`: beside Finances, this month's net so far
+ */
+export function mountHud(root, game, { ticker } = {}) {
   root.innerHTML = `
     <div class="topbar">
-      <div class="stat" id="hud-balance-wrap">
+      <div class="stat" id="hud-balance-wrap" title="${STRINGS.hud.balanceTrend}">
         <b id="hud-balance">—</b><span>${STRINGS.hud.balance}</span>
       </div>
       <div class="stat" title="${STRINGS.hud.dayProgress(CLOCK.REAL_SECONDS_PER_DAY)}">
@@ -44,7 +86,7 @@ export function mountHud(root, game) {
         <b id="hud-onnetwork">0</b><span>${STRINGS.hud.onNetwork}</span>
       </div>
       <div class="stat" id="hud-lastmonth-wrap">
-        <b id="hud-lastmonth">—</b><span>${STRINGS.hud.lastMonth}</span>
+        <b class="trend" id="hud-lastmonth">—</b><span>${STRINGS.hud.lastMonth}</span>
       </div>
     </div>
   `;
@@ -70,9 +112,9 @@ export function mountHud(root, game) {
     const stats = game.stats;
 
     $('hud-balance').textContent = formatMoney(stats.balance);
-    // Red when negative, with Hard's game-over countdown beside it.
+    $('hud-balance-wrap').dataset.trend = balanceTrend(stats);
+    // Hard's game-over countdown beside it while negative.
     const negative = Number.isFinite(stats.balance) && stats.balance < 0;
-    $('hud-balance-wrap').classList.toggle('negative', negative);
     const limit = game.economy.rules.gameOverMonths;
     $('hud-balance-wrap').querySelector('span').textContent =
       negative && limit
@@ -92,9 +134,8 @@ export function mountHud(root, game) {
     $('hud-transported').textContent = formatCount(stats.transported);
     $('hud-onnetwork').textContent = stats.onNetwork.toLocaleString();
 
-    const net = stats.lastMonthNet;
-    $('hud-lastmonth').textContent = net === 0 ? '—' : formatMoney(net);
-    $('hud-lastmonth-wrap').classList.toggle('negative', net < 0);
+    renderTrend($('hud-lastmonth'), stats.lastMonthNet);
+    if (ticker) renderTrend(ticker, stats.monthNet);
 
     syncSpeedButtons();
   }

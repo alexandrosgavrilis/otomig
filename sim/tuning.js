@@ -257,7 +257,7 @@ export function readout(game) {
     servedShare: game.demand.servedShare(),
     // The music's figures. Its tier here ignores the step-down margin.
     lines: music.lines,
-    runningResult: music.moneyMatters ? music.result : null,
+    runningResult: music.result,
     modes: `${music.modes} / ${music.modesNeeded}`,
     musicTier: musicTier(music),
     fullTracksNeed: fullTracksNeed(music),

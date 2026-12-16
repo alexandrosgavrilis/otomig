@@ -22,6 +22,8 @@ import { onewayOf, parseResponses, buildGraph, LIVE_RAIL } from '../data/overpas
 import { RoadIndex, mayTravel } from '../build/road-routing.js';
 import { roadProximity, processBuildings } from '../model/population.js';
 import { isStale, placeFromAddress, placeLabel } from '../ui/new-game.js';
+import { balanceTrend } from '../ui/hud.js';
+import { Economy } from '../sim/economy.js';
 import { Game } from '../sim/game.js';
 import { Vehicle, cycleOf, phaseOf } from '../sim/vehicles.js';
 import { placeDot, patienceFor } from '../sim/passengers.js';
@@ -573,6 +575,32 @@ function runImportFixes(check, near) {
   check('a village stands in for a city where there is none',
     named({ village: 'Agios Nikitas', municipality: 'Lefkada Municipality' }) === 'Agios Nikitas');
   check('no answer, no name', placeFromAddress(undefined) === null && placeLabel(null) === '');
+
+  // ─── Money at a glance (Alex, Dec 16 2026) ───────────────────────────────
+  {
+    const economy = new Economy('normal', 50000);
+    for (const net of [1000, -500]) {
+      economy.month = { ...economy.month, tickets: Math.max(0, net), running: Math.min(0, net) };
+      economy.endMonth();
+    }
+    check('each closed month\'s net is kept, oldest first', economy.monthNets.join() === '1000,-500');
+    for (let i = 0; i < 12; i++) economy.endMonth();
+    check('…a year of them', economy.monthNets.length === 12);
+    check('…in a save, and none in a save from before them',
+      Economy.fromJSON(JSON.parse(JSON.stringify(economy.toJSON()))).monthNets.length === 12
+      && Economy.fromJSON({ ...economy.toJSON(), monthNets: undefined }).monthNets.length === 0);
+
+    const stats = (changes) => ({
+      balance: 2e6, startingCapital: 1e6, lastMonthNet: 500, previousMonthNet: 100, ...changes,
+    });
+    check('the balance is green when last month beat the one before', balanceTrend(stats()) === 'up');
+    check('…red when it fell short', balanceTrend(stats({ lastMonthNet: 50 })) === 'down');
+    check('…plain until two months have closed', balanceTrend(stats({ previousMonthNet: null })) === 'flat');
+    check('…always red below the money the game began with',
+      balanceTrend(stats({ balance: 9e5 })) === 'down' && balanceTrend(stats({ balance: -1 })) === 'down');
+    check('…and never coloured in Creative, whose money has no end',
+      balanceTrend(stats({ balance: Infinity, startingCapital: Infinity })) === 'flat');
+  }
 }
 
 /** Line names, numbered stops, and keeping vehicles evenly spread (HANDOFF §19). */

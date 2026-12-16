@@ -12,7 +12,6 @@ import { dirname, join } from 'node:path';
 import { AUDIO, DEMAND } from '../config.js';
 import { reviveRegion } from '../model/region.js';
 import { Game } from '../sim/game.js';
-import { Economy } from '../sim/economy.js';
 import { readout } from '../sim/tuning.js';
 import { musicMeasures, musicTier, fullTracksNeed, modesNeeded } from '../sim/music.js';
 import { pickSong } from '../ui/soundtrack.js';
@@ -21,9 +20,9 @@ import { STRINGS } from '../ui/strings.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fixtureText = readFileSync(join(ROOT, 'fixtures', 'test-region.json'), 'utf8');
 
-function newGame(scaleResidents = 1, difficulty = 'creative') {
+function newGame(scaleResidents = 1) {
   const region = reviveRegion(JSON.parse(fixtureText));
-  region.meta.difficulty = difficulty;
+  region.meta.difficulty = 'creative';
   region.meta.season = 'urban';
   region.demand.residents = region.demand.residents.map((value) => value * scaleResidents);
   return new Game(region);
@@ -68,7 +67,7 @@ export function runMusicTests(check, near) {
     const down = AUDIO.MUSIC_STEP_DOWN;
     // A network that meets every condition for the full tracks but the share.
     const at = (share, changes = {}) => ({
-      share, coverage: 1, result: 1000, moneyMatters: true, lines: 10, modes: 1, modesNeeded: 1, ...changes,
+      share, coverage: 1, result: 1000, lines: 10, modes: 1, modesNeeded: 1, ...changes,
     });
     check('the thresholds rise: instruments before the full tracks', two > 0 && three > two && down > 0 && down < 1);
     check('no share, no music', musicTier(at(0)) === 0 && musicTier(at(0), 3) === 0);
@@ -90,10 +89,8 @@ export function runMusicTests(check, near) {
       && fullTracksNeed(at(1, { coverage: coverage * 0.99 })).join() === 'coverage');
     check('…kept while the coverage stays above its step-down line',
       musicTier(at(1, { coverage: coverage * (down + 0.01) }), 3) === 3);
-    check('…a year in the green', musicTier(at(1, { result: AUDIO.MUSIC_FULL_MIN_RESULT })) === 2
+    check('…a month in the green', musicTier(at(1, { result: AUDIO.MUSIC_FULL_MIN_RESULT })) === 2
       && fullTracksNeed(at(1, { result: -5 })).join() === 'result');
-    check('…except in Creative, where money has no end',
-      musicTier(at(1, { result: -1e6, moneyMatters: false })) === 3);
     check('…and enough kinds of transport', musicTier(at(1, { modes: 1, modesNeeded: 2 })) === 2
       && fullTracksNeed(at(1, { modes: 2, modesNeeded: 3 })).join() === 'modes');
     check('…and say all they still need', fullTracksNeed(at(0, { lines: 0, coverage: 0, result: 0, modes: 0 })).join()
@@ -112,27 +109,16 @@ export function runMusicTests(check, near) {
       && modesNeeded(AUDIO.MUSIC_THREE_MODES_FROM) === 3);
 
     // Read off a real game.
-    const game = newGame(1, 'normal');
+    const game = newGame();
     buildLine(game, [[1600, 2800], [2600, 2800], [3400, 2800]]);
     game.demand.refreshIfNeeded(game.clock, game.economy.fareMultiplier);
     const fresh = musicMeasures(game);
     check('a new game has no month in the green yet, so no full tracks', fresh.result === 0
-      && fresh.moneyMatters && fullTracksNeed(fresh).includes('result'), JSON.stringify(fresh));
+      && fullTracksNeed(fresh).includes('result'), JSON.stringify(fresh));
     check('one bus line is one kind of transport, and one line running', fresh.modes === 1 && fresh.lines === 1,
       JSON.stringify(fresh));
-    const { economy } = game;
-    economy.month = { ...economy.month, tickets: 5000, running: -3000, construction: -1e6, loans: -1e5 };
-    economy.endMonth();
+    game.economy.lastMonth = { ...game.economy.lastMonth, tickets: 5000, running: -3000, construction: -1e6, loans: -1e5 };
     near('the running result leaves out building and loans', musicMeasures(game).result, 2000, 1e-9);
-    for (let month = 0; month < 12; month++) {
-      economy.month = { ...economy.month, tickets: 1000 };
-      economy.endMonth();
-    }
-    near('…and is a year\'s: the thirteenth month back has gone', musicMeasures(game).result, 12000, 1e-9);
-    check('…kept in a save', Economy.fromJSON(JSON.parse(JSON.stringify(economy.toJSON()))).runningResults.length === 12);
-    check('…and a save from before it has none yet', Economy.fromJSON({ ...economy.toJSON(), runningResults: undefined })
-      .runningResults.length === 0);
-    check('in Creative the money does not count', musicMeasures(newGame()).moneyMatters === false);
   }
 
   // ─── Picking a song ─────────────────────────────────────────────────────

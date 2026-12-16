@@ -854,6 +854,11 @@ export class Game {
       transported: this.economy.transported,
       onNetwork: this.network.passengersOnNetwork * this.passengersPerDot,
       lastMonthNet: this.economy.lastMonthNet,
+      /** The month before last's net; null until two months have closed. */
+      previousMonthNet: this.economy.monthNets.length >= 2 ? this.economy.monthNets.at(-2) : null,
+      /** This month's net so far. */
+      monthNet: this.economy.monthNet,
+      startingCapital: this.economy.startingCapital,
       negativeMonths: this.economy.negativeMonths,
       gameOver: this.economy.gameOver,
     };

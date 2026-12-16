@@ -97,6 +97,7 @@ function startGame(region, loaded = null) {
       <div id="legend"></div>
       <div class="pause-screen" id="pause" hidden><span>${STRINGS.menu.paused}</span></div>
       <div class="saves" id="saves">
+        <span class="trend ticker" id="s-ticker" title="${STRINGS.hud.thisMonth}">—</span>
         <button type="button" id="s-finances">${STRINGS.toolbar.finances}</button>
         <button type="button" id="s-menu" class="cog" title="${STRINGS.menu.title}"
           aria-label="${STRINGS.menu.title}" aria-haspopup="true" aria-expanded="false">${COG_ICON}</button>
@@ -121,7 +122,7 @@ function startGame(region, loaded = null) {
   `;
 
   const map = createMap(document.getElementById('map'), region, game.frame);
-  const hud = mountHud(document.getElementById('hud'), game);
+  const hud = mountHud(document.getElementById('hud'), game, { ticker: document.getElementById('s-ticker') });
   const sound = mountSound(game, { signal: shutdown.signal });
   const soundtrack = mountSoundtrack(game, { signal: shutdown.signal });
   const legend = mountLegend(document.getElementById('legend'), game);

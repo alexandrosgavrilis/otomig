@@ -952,10 +952,10 @@ export const AUDIO = {
    * serves (DemandModel.servedShare) — per head, so a few lines can fill a
    * small town and barely start a city (Alex, Dec 15 2026). The full tracks,
    * some of which play only then, take more gameplay (Dec 16): a higher
-   * share, most residents near a stop, the last twelve months' running
-   * result above MUSIC_FULL_MIN_RESULT (not in Creative), and as many kinds
-   * of transport as the place's year-round population calls for — one, two
-   * from the first size here, three from the second.
+   * share, most residents near a stop, last month's running result above
+   * MUSIC_FULL_MIN_RESULT, and as many kinds of transport as the place's
+   * year-round population calls for — one, two from the first size here,
+   * three from the second.
    */
   MUSIC_INSTRUMENTS_AT: 0.25,
   MUSIC_FULL_AT: 0.4,

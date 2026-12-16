@@ -1722,6 +1722,39 @@ try {
 
   // ─── The cog's menu: sound switches and back to the start screen ──────────
   {
+    // Money at a glance: a ticker beside Finances, and the same on Last month.
+    const glance = async (credit, debit) => page.evaluate(async ([plus, minus]) => {
+      const { game } = window.otomig;
+      game.economy.credit('tickets', plus);
+      game.economy.debit('running', minus);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const ticker = document.getElementById('s-ticker');
+      const { formatMoney } = await import('/sim/economy.js');
+      const { balanceTrend } = await import('/ui/hud.js');
+      return {
+        net: game.economy.monthNet,
+        beside: ticker.nextElementSibling?.id,
+        trend: ticker.dataset.trend,
+        arrow: Boolean(ticker.querySelector('svg')),
+        text: ticker.textContent.trim(),
+        expectedText: formatMoney(game.economy.monthNet),
+        colour: getComputedStyle(ticker).color,
+        lastMonth: { net: game.economy.lastMonthNet, trend: document.getElementById('hud-lastmonth').dataset.trend },
+        balance: { shown: document.getElementById('hud-balance-wrap').dataset.trend, expected: balanceTrend(game.stats) },
+      };
+    }, [credit, debit]);
+    const gain = await glance(Math.abs(await page.evaluate(() => window.otomig.game.economy.monthNet)) + 5e5, 0);
+    check('beside Finances, this month\'s net so far, green and rising when in profit',
+      gain.beside === 's-finances' && gain.net > 0 && gain.trend === 'up' && gain.arrow
+      && gain.text === gain.expectedText && gain.colour === 'rgb(47, 125, 68)', JSON.stringify(gain));
+    const loss = await glance(0, gain.net + 1e6);
+    check('…red and falling when at a loss', loss.net < 0 && loss.trend === 'down' && loss.arrow
+      && loss.colour === 'rgb(160, 59, 44)', JSON.stringify(loss));
+    check('Last month shows the same', loss.lastMonth.trend
+      === (loss.lastMonth.net > 0 ? 'up' : loss.lastMonth.net < 0 ? 'down' : 'flat'), JSON.stringify(loss.lastMonth));
+    check('the balance is coloured by how last month compared', loss.balance.shown === loss.balance.expected,
+      JSON.stringify(loss.balance));
+
     // The button sound: New line clicks (a stop filling up no longer does).
     await page.click('#tb-tools button[data-tool="newLine"]');
     await page.waitForTimeout(100);

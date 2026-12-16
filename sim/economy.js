@@ -25,14 +25,6 @@ export const CATEGORIES = [
   'construction', 'loans',
 ];
 
-/** The rows for running the network: not building it, not loans. */
-const RUNNING = ['tickets', 'intercity', 'advertising', 'subsidy', 'running', 'maintenance'];
-
-/** What running the network made or lost in a month's ledger. */
-export function runningResult(ledger) {
-  return RUNNING.reduce((sum, category) => sum + (ledger[category] ?? 0), 0);
-}
-
 export class Economy {
   /**
    * @param {string} difficulty key into DIFFICULTY
@@ -56,11 +48,10 @@ export class Economy {
     /** Last completed month, for the top bar's "last month" figure. */
     this.lastMonth = blankLedger();
     /**
-     * The running result of each of the last twelve closed months, oldest
-     * first: over a year, so a tourist town's quiet winter is carried by its
-     * summer. The music's "in the green" (sim/music.js).
+     * The net of each of the last twelve closed months, oldest first: the top
+     * bar's balance is green when last month beat the one before.
      */
-    this.runningResults = [];
+    this.monthNets = [];
     /** Cumulative passengers transported, scaled — the headline number. */
     this.transported = 0;
 
@@ -171,7 +162,7 @@ export class Economy {
     // Instalments land in the month they are paid for, before it is rolled.
     this.payInstalments();
 
-    this.runningResults = [...this.runningResults, runningResult(this.month)].slice(-12);
+    this.monthNets = [...this.monthNets, this.monthNet].slice(-12);
     this.lastMonth = this.month;
     this.month = blankLedger();
 
@@ -357,8 +348,8 @@ export class Economy {
       startingCapital: this.startingCapital, today: this.today,
       month: this.month, lastMonth: this.lastMonth, transported: this.transported,
       negativeMonths: this.negativeMonths, gameOver: this.gameOver,
-      fareMultiplier: this.fareMultiplier, runningResults: this.runningResults,
-      loans: this.loans,
+      fareMultiplier: this.fareMultiplier,
+      loans: this.loans, monthNets: this.monthNets,
     };
   }
 
@@ -372,7 +363,7 @@ export class Economy {
       economy.startingCapital = Infinity;
     }
     economy.loans = (data.loans || []).map((loan) => ({ ...loan }));
-    economy.runningResults = [...(data.runningResults || [])]; // Saves before Dec 16 2026 have none.
+    economy.monthNets = [...(data.monthNets || [])]; // Saves before Dec 16 2026 have none.
     economy.month = { ...blankLedger(), ...data.month };
     economy.lastMonth = { ...blankLedger(), ...data.lastMonth };
     return economy;

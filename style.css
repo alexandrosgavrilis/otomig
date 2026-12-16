@@ -278,7 +278,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   letter-spacing: 0.06em;
   color: var(--ink-soft);
 }
-.topbar .negative b { color: var(--danger); }
+/* Money as a stock ticker shows it (Alex, Dec 16 2026): green ▲, red ▼. */
+.trend { display: inline-flex; align-items: center; gap: 4px; }
+.trend[data-trend="up"] { color: var(--positive); }
+.trend[data-trend="down"] { color: var(--danger); }
+.trend-arrow { flex: none; }
+.topbar .stat[data-trend="up"] b { color: var(--positive); }
+.topbar .stat[data-trend="down"] b { color: var(--danger); }
 .topbar .spacer { flex: 1; }
 .topbar .stat.difficulty { align-items: center; }
 .topbar .speeds { display: flex; gap: 4px; }
@@ -489,6 +495,15 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 .saves button { padding: 5px 9px; font-size: 12px; }
 .saves button.cog { display: flex; align-items: center; padding: 4px 7px; }
+/* This month's net so far, beside Finances. */
+.saves .ticker {
+  align-self: center;
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 /* The cog's menu, opening upwards from the strip. */
 .game-menu {
   position: absolute;

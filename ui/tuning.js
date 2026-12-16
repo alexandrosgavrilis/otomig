@@ -166,7 +166,7 @@ export function mountTuning(root, badgeSlot, game) {
       meanUnhappySatisfaction: (v) => v.toFixed(2),
       coverage: (v) => `${Math.round(v * 100)}%`,
       servedShare: (v) => `${(v * 100).toFixed(1)}%`,
-      runningResult: (v) => (v === null ? STRINGS.tuning.fullTracksNeed.notInCreative : formatMoney(v)),
+      runningResult: (v) => formatMoney(v),
       modes: (v) => v,
       musicTier: (v) => STRINGS.tuning.musicTiers[v],
       fullTracksNeed: (v) => (v.length ? v.map((key) => STRINGS.tuning.fullTracksNeed[key]).join(', ')
