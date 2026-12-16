@@ -132,6 +132,18 @@ function startGame(region, loaded = null) {
   const legend = mountLegend(document.getElementById('legend'), game);
   const panels = mountPanels(document.getElementById('panels'), game, {
     onChange: () => hud.update(),
+    // A stop named in a panel, clicked: glide to it, at street level at least,
+    // in the middle of what the panel leaves of the map — so the camera's
+    // centre goes half a panel to the stop's right. The map never rotates, so
+    // that is a shift in longitude, halving with each zoom level. Worked out
+    // here: MapLibre ignored easeTo's `offset`, and its `padding` would stay
+    // on the map. Right by the region's edge its bounds stop the camera short.
+    onFocus: (stop, panelWidth) => {
+      const zoom = Math.max(map.getZoom(), 15);
+      const at = map.project([stop.lon, stop.lat]);
+      const shift = (map.unproject([at.x + panelWidth / 2, at.y]).lng - stop.lon) * 2 ** (map.getZoom() - zoom);
+      map.easeTo({ center: [stop.lon + shift, stop.lat], zoom, duration: 700 });
+    },
   });
 
   const tuning = mountTuning(document.getElementById('tuning'),

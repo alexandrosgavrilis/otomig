@@ -105,6 +105,7 @@ export const STRINGS = {
     residents: 'Residents in catchment',
     notServed: 'not served yet',
     topFlows: 'Where people from here go',
+    goToStop: 'Show this stop',
     perDay: '/day',
     noFlows: 'No trips from here yet — it needs a line to somewhere.',
     interchange: 'Interchange',

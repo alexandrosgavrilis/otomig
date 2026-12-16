@@ -418,6 +418,19 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   display: flex; justify-content: space-between; gap: 12px; font-size: 12px;
 }
 .panel .row > span:first-child { color: var(--ink-soft); }
+/* A stop named in a panel: a click goes to it and opens its panel. */
+.panel .row .stop-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--ink-soft);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.panel .row .stop-link:hover { color: var(--ink); text-decoration-style: solid; }
 .panel .row.in > span:last-child { color: var(--positive); }
 .panel .row.out > span:last-child { color: var(--danger); }
 .panel .row.total {

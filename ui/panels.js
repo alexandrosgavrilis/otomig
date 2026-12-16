@@ -21,10 +21,26 @@ import { formatMoney, CATEGORIES } from '../sim/economy.js';
 import { fareFactor } from '../sim/demand.js';
 import { COSTS, MODES, INCOME, LOANS, INTERCITY, VEHICLES } from '../config.js';
 
-export function mountPanels(root, game, { onChange }) {
+/**
+ * @param {{onChange?: () => void, onFocus?: (stop: object, panelWidth: number) => void}} options
+ *   `onFocus`: bring a stop into view — the camera's business, not the panel's
+ */
+export function mountPanels(root, game, { onChange, onFocus }) {
   const container = document.createElement('div');
   container.className = 'panel';
   root.appendChild(container);
+
+  // A stop named in a panel, clicked: select it, open its panel, and bring it
+  // into view (Alex, Dec 16 2026). Listened for once, here, and the stop read
+  // at the click, because the list re-sorts as the flows change.
+  container.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-act="go-to-stop"]');
+    const stop = link && game.network.stops.get(link.dataset.stop);
+    if (!stop) return;
+    game.selection = stop;
+    render();
+    onFocus?.(stop, container.offsetWidth);
+  });
 
   /** 'finances' when nothing is selected and the player asked for finances. */
   let view = null;
@@ -571,7 +587,8 @@ function flowsHtml(game, stop) {
       <span class="section">${STRINGS.panel.topFlows}</span>
       ${flows.length === 0 ? `<span class="muted">${STRINGS.panel.noFlows}</span>`
         : flows.map((flow) => `
-          <div class="row"><span>${escapeHtml(labelOf(game, flow.other))}</span>
+          <div class="row"><button type="button" class="stop-link" data-act="go-to-stop"
+              data-stop="${escapeHtml(flow.other)}" title="${STRINGS.panel.goToStop}">${escapeHtml(labelOf(game, flow.other))}</button>
             <span>${Math.round(flow.perDay).toLocaleString()}${STRINGS.panel.perDay}</span></div>`).join('')}
     </div>`;
 }

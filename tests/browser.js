@@ -1364,6 +1364,39 @@ try {
     await page.screenshot({ path: join(SHOTS, '17-flows.png') });
     await page.click('#t-flows');
 
+    // A stop's panel lists where its people go; a click on one of those stops
+    // selects it, opens its panel and brings it into view.
+    const from = await page.evaluate(() => {
+      const { game } = window.otomig;
+      const stop = [...game.network.stops.values()].find((s) => game.demand.flowsAt(s.id, 5).length > 0);
+      if (!stop) return null;
+      game.selection = stop;
+      return { id: stop.id, to: game.demand.flowsAt(stop.id, 5)[0].other };
+    });
+    if (from) {
+      await page.waitForSelector('.panel .stop-link', { timeout: 5000 });
+      await page.click('.panel .stop-link');
+      await page.waitForTimeout(1000); // The camera's glide.
+      const went = await page.evaluate((to) => {
+        const { game, overlay } = window.otomig;
+        const stop = game.network.stops.get(to);
+        const panel = document.querySelector('.panel');
+        const [x, y] = overlay.project(stop.lon, stop.lat);
+        return {
+          selected: game.selection === stop,
+          name: panel.querySelector('[data-act="rename"]')?.value === game.network.stopLabel(stop),
+          x, y, centreX: (innerWidth - panel.offsetWidth) / 2, centreY: innerHeight / 2,
+        };
+      }, from.to);
+      check('a stop named in a panel, clicked, is selected with its own panel open',
+        went.selected && went.name, JSON.stringify(went));
+      check('…and the camera brings it to the middle of the map the panel leaves',
+        Math.hypot(went.x - went.centreX, went.y - went.centreY) < 40, JSON.stringify(went));
+      await page.evaluate(() => { window.otomig.game.selection = null; });
+    } else {
+      check('a stop with somewhere for its people to go, to test the stop links', false);
+    }
+
     const ferry = await page.evaluate(() => {
       const button = document.querySelector('#tb-modes button[data-mode="ferry"]');
       return { exists: Boolean(button), disabled: button?.disabled, title: button?.title || '' };
