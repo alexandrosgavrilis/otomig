@@ -181,6 +181,9 @@ export const STRINGS = {
     unmuteAudio: 'Unmute audio',
     muteMusic: 'Mute music',
     unmuteMusic: 'Unmute music',
+    /** The pause screen's word, shown in capitals, and the menu's way out of it. */
+    paused: 'Paused',
+    continue: 'Continue',
   },
 
   saves: {

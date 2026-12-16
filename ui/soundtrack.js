@@ -19,7 +19,9 @@
  * blend — so only the song playing is ever decoded; the next is fetched
  * ahead as its few compressed megabytes.
  *
- * The Mute music switch silences it, as it does the menu's.
+ * The Mute music switch silences it, as it does the menu's. The pause
+ * screen fades it out and holds the song where it was until the game
+ * carries on (Alex, Dec 16 2026).
  */
 
 import { AUDIO } from '../config.js';
@@ -57,6 +59,9 @@ export function mountSoundtrack(game, { signal } = {}) {
   let base = '';
   let tier = 0;
   let muted = loadAudioSettings().musicMuted;
+  /** On the pause screen: faded out, then the whole context suspended. */
+  let paused = false;
+  let suspendTimer = 0;
   /**
    * The song playing: { song, tier, source, gain, origin, duration, held } —
    * `origin` is the context time of its first sample, and `held` stops it
@@ -74,7 +79,7 @@ export function mountSoundtrack(game, { signal } = {}) {
   /** The song's own gain, bringing it to the loudness of the rest. */
   const level = (song) => 10 ** (song.gainDb / 20);
   /** The music volume, read live so the tuning panel's slider acts at once. */
-  const volume = () => (muted ? 0 : AUDIO.MUSIC);
+  const volume = () => (muted || paused ? 0 : AUDIO.MUSIC);
   let lastVolume = null;
 
   /** The first address in AUDIO.SOUNDTRACK_URLS that serves a manifest. */
@@ -100,7 +105,7 @@ export function mountSoundtrack(game, { signal } = {}) {
       master.connect(context.destination);
       loadManifest();
     }
-    if (context.state === 'suspended' && !document.hidden) context.resume().catch(() => {});
+    if (context.state === 'suspended' && !document.hidden && !paused) context.resume().catch(() => {});
   }
   wake();
   for (const type of ['pointerdown', 'keydown']) {
@@ -108,9 +113,14 @@ export function mountSoundtrack(game, { signal } = {}) {
   }
   document.addEventListener('visibilitychange', () => {
     if (!context) return;
-    if (document.hidden) context.suspend(); else context.resume().catch(() => {});
+    if (document.hidden) context.suspend(); else if (!paused) context.resume().catch(() => {});
   }, { signal });
-  signal?.addEventListener('abort', () => { context?.close(); context = null; current = null; });
+  signal?.addEventListener('abort', () => {
+    clearTimeout(suspendTimer);
+    context?.close();
+    context = null;
+    current = null;
+  });
 
   const fetchBytes = (song, songTier) => fetch(`${base}${song.tiers[songTier]}`)
     .then((response) => {
@@ -242,13 +252,37 @@ export function mountSoundtrack(game, { signal } = {}) {
     startSong(choice);
   });
 
+  /**
+   * The pause screen: fade out, then suspend, so the song stops on the spot;
+   * or resume and fade back in.
+   */
+  function setPaused(value) {
+    if (value === paused) return;
+    paused = value;
+    if (!context) return;
+    clearTimeout(suspendTimer);
+    const now = context.currentTime;
+    const fade = AUDIO.MUSIC_PAUSE_FADE_S;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(master.gain.value, now);
+    master.gain.linearRampToValueAtTime(volume(), now + fade);
+    lastVolume = volume();
+    if (paused) {
+      suspendTimer = setTimeout(() => { if (paused && context) context.suspend(); }, fade * 1000 + 50);
+    } else if (!document.hidden) {
+      context.resume().catch(() => {});
+    }
+  }
+
   return {
+    setPaused,
     /** What is playing, for the tests and for curiosity. */
     get state() {
       return {
         tier,
         share: game.demand.servedShare(),
         context: context?.state ?? 'asleep',
+        paused,
         manifest: Boolean(manifest),
         song: current?.song.id ?? null,
         title: current?.song.title ?? null,

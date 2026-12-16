@@ -115,7 +115,8 @@ export class Game {
    * finished, with its line), `stopPlaced` (a stop added to a line or moved),
    * `bulldozed` (something torn down), `financesOpened`, and from the UI
    * `buttonPressed` (one of the buttons that click: vehicles ±, New line,
-   * Cancel).
+   * Cancel) and `pausedByPlayer` (Space or the ❙❙ button, which opens the
+   * pause screen).
    */
   emit(type, detail) {
     for (const callback of this.eventListeners.get(type) || []) callback(detail);

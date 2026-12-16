@@ -193,6 +193,8 @@ try {
     const music = await page.evaluate(() => window.otomig.soundtrack.state);
     check('the soundtrack is silent until a line serves anyone',
       music.manifest && music.tier === 0 && music.song === null && music.share === 0, JSON.stringify(music));
+    check('a new game starts paused to look around, without the pause screen',
+      await page.evaluate(() => window.otomig.game.clock.paused && document.getElementById('pause').hidden));
   }
 
   const info = await page.evaluate(() => {
@@ -645,7 +647,70 @@ try {
   await page.waitForTimeout(500);
   check('Space resumes',
     (await page.evaluate(() => window.otomig.game.clock.days)) > stillDays);
+
+  // The pause screen: the player pausing dims the game under PAUSED, with the
+  // cog's menu open over it; the music fades out and waits.
+  {
+    const mode = () => page.evaluate(() => document.querySelector('.toolbar button.on[data-mode]')?.dataset.mode);
+    const screen = () => page.evaluate(() => {
+      const element = document.getElementById('pause');
+      const centre = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      return {
+        clockPaused: window.otomig.game.clock.paused,
+        shown: element.checkVisibility(),
+        word: element.innerText.trim(),
+        dim: getComputedStyle(element).backgroundColor,
+        blocksMap: element.contains(centre),
+        menuOpen: !document.getElementById('game-menu').hidden,
+        continueShown: document.getElementById('s-continue').checkVisibility(),
+        music: window.otomig.soundtrack.state,
+      };
+    });
+    const musicBefore = await page.evaluate(() => window.otomig.soundtrack.state.context);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(1200); // the music's fade, then its context suspends
+    const paused = await screen();
+    check('pausing with Space dims the game under PAUSED',
+      paused.clockPaused && paused.shown && paused.word === 'PAUSED' && paused.dim === 'rgba(0, 0, 0, 0.25)',
+      JSON.stringify(paused));
+    check('…which blocks the map', paused.blocksMap);
+    check('…with the cog\'s menu open over it, Continue at its top', paused.menuOpen && paused.continueShown);
+    check('…and the music faded out and held where it was',
+      musicBefore === 'running' && paused.music.paused && paused.music.context === 'suspended',
+      JSON.stringify({ musicBefore, music: paused.music }));
+    await page.screenshot({ path: join(SHOTS, '6b-paused.png') });
+
+    const modeBefore = await mode();
+    await page.keyboard.press(modeBefore === 'tram' ? '1' : '2');
+    check('the pause screen ignores the game\'s keys', await mode() === modeBefore);
+    await page.click('#s-music');
+    check('a choice in the menu leaves it open there', await page.evaluate(() => !document.getElementById('game-menu').hidden));
+    await page.click('#s-music');
+
+    await page.click('#s-continue');
+    await page.waitForTimeout(300);
+    const carried = await screen();
+    check('Continue carries on: the screen goes, the clock runs, the music comes back',
+      !carried.clockPaused && !carried.shown && !carried.menuOpen && !carried.continueShown
+        && !carried.music.paused && carried.music.context === 'running', JSON.stringify(carried));
+
+    await page.click('#hud-speeds button[data-speed="0"]');
+    await page.waitForTimeout(100);
+    check('the ❙❙ button pauses to the screen too', (await screen()).shown);
+    await page.mouse.click(200, 420);
+    await page.waitForTimeout(100);
+    const clicked = await screen();
+    check('…and a click on the dim carries on', !clicked.shown && !clicked.clockPaused, JSON.stringify(clicked));
+
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    const escaped = await screen();
+    check('…as does Esc', !escaped.shown && !escaped.clockPaused, JSON.stringify(escaped));
+  }
   await page.evaluate(() => window.otomig.game.clock.setSpeedIndex(0));
+  check('a pause made from code shows no pause screen',
+    await page.evaluate(() => document.getElementById('pause').hidden));
 
   // The demand heat map must respond to coverage.
   await page.click('#t-heat');
@@ -1197,6 +1262,10 @@ try {
     await page.keyboard.press('Space');
     check('Space still pauses after moving a tuning slider',
       await page.evaluate((was) => window.otomig.game.clock.paused !== was, paused));
+    if (await page.evaluate(() => !document.getElementById('pause').hidden)) {
+      await page.click('#s-continue');
+      await page.evaluate(() => window.otomig.game.clock.setSpeedIndex(0));
+    }
 
     await page.click('.tuning [data-act="copy"]');
     const exported = await page.locator('.tuning textarea').inputValue();

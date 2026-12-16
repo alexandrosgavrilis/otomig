@@ -95,11 +95,14 @@ function startGame(region, loaded = null) {
       <div id="profile"></div>
       <div id="tuning"></div>
       <div id="legend"></div>
+      <div class="pause-screen" id="pause" hidden><span>${STRINGS.menu.paused}</span></div>
       <div class="saves" id="saves">
         <button type="button" id="s-finances">${STRINGS.toolbar.finances}</button>
         <button type="button" id="s-menu" class="cog" title="${STRINGS.menu.title}"
           aria-label="${STRINGS.menu.title}" aria-haspopup="true" aria-expanded="false">${COG_ICON}</button>
         <div class="game-menu" id="game-menu" role="menu" hidden>
+          <button type="button" id="s-continue" hidden>${STRINGS.menu.continue}</button>
+          <hr id="s-continue-rule" hidden />
           <button type="button" id="s-save">${STRINGS.saves.save}</button>
           <button type="button" id="s-load">${STRINGS.saves.load}</button>
           <button type="button" id="s-export">${STRINGS.saves.export}</button>
@@ -174,8 +177,9 @@ function startGame(region, loaded = null) {
   });
 
   wireSaveButtons(game, regionKey, panels, hud);
-  wireGameMenu(game, regionKey, sound, shutdown.signal);
-  wireKeyboard(game, toolbar, panels, hud, tuning, (message) => showFeedback(message), shutdown.signal);
+  const menu = wireGameMenu(game, regionKey, sound, shutdown.signal);
+  const pause = wirePauseScreen(game, hud, menu, soundtrack, shutdown.signal);
+  wireKeyboard(game, toolbar, panels, hud, tuning, pause, (message) => showFeedback(message), shutdown.signal);
 
   // Keep the heat map honest as coverage changes.
   let lastHeatVersion = -1;
@@ -231,12 +235,23 @@ function startGame(region, loaded = null) {
  * 1–4 pick modes, Space pauses, Esc cancels, Delete removes the selection,
  * Enter finishes. While track is being drawn, Backspace takes back the last
  * waypoint instead — the only way to reroute around something blocking it
- * without starting again. ` opens the play-testing panel.
+ * without starting again. ` opens the play-testing panel. On the pause
+ * screen only Space and Esc (carry on) and ` do anything.
  */
-function wireKeyboard(game, toolbar, panels, hud, tuning, feedback, signal) {
+function wireKeyboard(game, toolbar, panels, hud, tuning, pause, feedback, signal) {
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return;
     if (event.target instanceof HTMLTextAreaElement) return;
+
+    if (pause.shown) {
+      if (event.code === 'Space' || event.key === 'Escape') {
+        event.preventDefault();
+        pause.resume();
+      } else if (event.code === 'Backquote') {
+        tuning.toggle();
+      }
+      return;
+    }
 
     if (event.code === 'Backquote') {
       tuning.toggle();
@@ -246,6 +261,7 @@ function wireKeyboard(game, toolbar, panels, hud, tuning, feedback, signal) {
       event.preventDefault();
       game.clock.togglePause();
       hud.syncSpeedButtons();
+      if (game.clock.paused) game.emit('pausedByPlayer');
     } else if (event.key === 'Escape') {
       toolbar.cancelDraft();
       game.selection = null;
@@ -301,9 +317,11 @@ function wireGameMenu(game, regionKey, sound, signal) {
   labels();
 
   cog.addEventListener('click', () => setOpen(menu.hidden));
-  // Any choice closes it; the switches relabel first.
+  // Any choice closes it, the switches relabelling first — except on the
+  // pause screen, which the menu belongs to while it is up.
+  let pauseMode = false;
   menu.addEventListener('click', (event) => {
-    if (event.target.closest('button')) setOpen(false);
+    if (event.target.closest('button') && !pauseMode) setOpen(false);
   });
   window.addEventListener('pointerdown', (event) => {
     if (!menu.hidden && !event.target.closest('#game-menu, #s-menu')) setOpen(false);
@@ -320,6 +338,54 @@ function wireGameMenu(game, regionKey, sound, signal) {
     await autosave(game, regionKey);
     showMainMenu();
   });
+
+  return {
+    /** The pause screen: the menu open with Continue at its top, or back as it was. */
+    setPauseMode(on) {
+      pauseMode = on;
+      $('s-continue').hidden = !on;
+      $('s-continue-rule').hidden = !on;
+      setOpen(on);
+    },
+  };
+}
+
+/**
+ * The pause screen (Alex, Dec 16 2026): the player pausing — Space or the ❙❙
+ * button — dims the game under PAUSED and opens the cog's menu over it,
+ * where it always is. The map waits; a click on the dim, Space, Esc or the
+ * menu's Continue carries on. The music fades out with it and back in after.
+ *
+ * Only the player's pause shows it. A game starts paused, and a loaded one
+ * comes back paused, so the player can look around and draw the first
+ * lines (Alex's choice); a pause made from code shows nothing either.
+ */
+function wirePauseScreen(game, hud, menu, soundtrack, signal) {
+  const screen = document.getElementById('pause');
+  let shown = false;
+
+  function set(on) {
+    if (on === shown) return;
+    shown = on;
+    screen.hidden = !on;
+    screen.closest('.game').classList.toggle('paused', on);
+    menu.setPauseMode(on);
+    soundtrack.setPaused(on);
+  }
+
+  function resume() {
+    if (game.clock.paused) game.clock.togglePause();
+    hud.syncSpeedButtons();
+    set(false);
+  }
+
+  game.on('pausedByPlayer', () => { if (!game.economy.gameOver) set(true); });
+  // However the clock starts again, the screen goes with it.
+  game.onTick(() => { if (shown && !game.clock.paused) set(false); });
+  screen.addEventListener('click', resume, { signal });
+  document.getElementById('s-continue').addEventListener('click', resume, { signal });
+
+  return { get shown() { return shown; }, resume };
 }
 
 function wireSaveButtons(game, regionKey, panels, hud) {

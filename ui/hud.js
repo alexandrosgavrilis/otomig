@@ -57,6 +57,7 @@ export function mountHud(root, game) {
     if (!button) return;
     game.clock.setSpeedIndex(Number(button.dataset.speed));
     syncSpeedButtons();
+    if (game.clock.paused) game.emit('pausedByPlayer');
   });
 
   function syncSpeedButtons() {

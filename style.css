@@ -442,6 +442,34 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .gameover h2 { margin: 0; font-size: 24px; font-weight: 600; }
 .gameover p { margin: 0; color: var(--ink-soft); max-width: 380px; }
 
+/* The pause screen (Alex, Dec 16 2026): the game dimmed under PAUSED. It
+   takes every click — a click on it carries on — except the cog and its menu,
+   which open over it where they always are, and the play-testing panel. */
+.pause-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.pause-screen[hidden] { display: none; }
+.pause-screen span {
+  color: #fff;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.game.paused .saves,
+.game.paused .tuning { z-index: 7; }
+/* Finances opens a panel under the dim, so it waits too. */
+.game.paused #s-finances { display: none; }
+
 /* Save/load strip, bottom right. */
 /* Above the attribution, which wraps to two lines when a region's buildings
    carry the Overture credit as well as OSM's and the terrain's. */

@@ -968,6 +968,8 @@ export const AUDIO = {
   MUSIC_STEP_DOWN: 0.8,
   /** Seconds a mid-song step up takes to blend into the fuller version. */
   MUSIC_CROSSFADE_S: 2,
+  /** Seconds the music takes to fade out on the pause screen, and back in after. */
+  MUSIC_PAUSE_FADE_S: 0.8,
   /** Seconds of quiet between songs. */
   MUSIC_GAP_S: 2,
   /** The next song is downloaded this many seconds before the current one ends. */
