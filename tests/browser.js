@@ -1455,6 +1455,8 @@ try {
     const bassline = await page.evaluate(() => window.otomig.soundtrack.state);
     check('with a line running, the soundtrack plays a bassline',
       bassline.share > 0 && bassline.tier === 1 && bassline.song === 1 && bassline.version === 1, JSON.stringify(bassline));
+    check('…remembered in this browser, so the next game opens with another',
+      await page.evaluate(() => JSON.parse(localStorage.getItem('otomig.recentSongs') || '[]').at(-1) === 1));
     const wasSpeed = await page.evaluate(() => window.otomig.game.clock.speedIndex);
     await page.evaluate(async () => {
       const { setTunable } = await import('/sim/tuning.js');

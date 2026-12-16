@@ -90,8 +90,8 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 852 logic assertions, plain Node, no dependencies
-npm run test:browser                # 227 assertions in real Chromium via Playwright
+npm test                            # 853 logic assertions, plain Node, no dependencies
+npm run test:browser                # 228 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -1364,3 +1364,7 @@ Alex, purely for looks — capacity is unchanged, and already agrees with it: a 
 - The load fills **from the back through the cars** — the rear car first — clipped to each car's outline, noses included. The direction chevron is on the leading car. A bus at a corner now sits across it on the diagonal for a moment, as a bus turning does, rather than flipping its angle at the corner point.
 
 Checked by eye on a contact sheet of every mode at five points round a right angle, on the main menu, and on a tram line turning a corner in the game. Tests: 14 logic (points ahead and behind, round a corner, into the next and previous hop, past both ends, the way back, a loop's end; the cars per mode; round a corner the leading car turns while the one behind does not, each on the line; the rear car fills first).
+
+### The order of the songs
+
+Alex: every game seemed to open with the same song. Measured, it did not — four new games opened with four different basslines, and four loads of one save with four more — but nothing stopped a song heard a moment ago from opening the next game: `pickSong` held back only the last three, and only within one game. Now it **holds back the half of a tier heard most recently**, counting that tier's songs only, and picks at random from the rest; and the songs heard are **remembered in this browser across games** (`otomig.recentSongs`, the last 24). Six games started in a row in one browser opened with six different songs. If one song still seems to come first, its name would say where to look next.

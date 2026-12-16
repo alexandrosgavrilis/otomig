@@ -137,7 +137,11 @@ export function runMusicTests(check, near) {
     check('a song kept for the top tier plays only there',
       !draws(1, []).has(4) && !draws(2, []).has(4) && draws(3, []).has(4));
     check('a whole track in the middle tier plays only there', draws(2, []).has(3) && !draws(3, []).has(3));
-    check('the songs just played are not picked again', !draws(1, [1, 2]).has(1) && !draws(1, [1, 2]).has(2));
+    // Tier 1 holds songs 1, 2 and 5: one held back; tier 3 holds 1, 2, 4 and 5: two.
+    check('the most recently heard half of a tier is held back',
+      !draws(1, [5, 1, 2]).has(2) && draws(1, [5, 1, 2]).size === 2
+      && sameSet(draws(3, [1, 2, 4]), new Set([1, 5])));
+    check('…counting only that tier\'s songs', sameSet(draws(1, [3, 3, 3]), new Set([1, 2, 5])));
     check('…but a tier with one song still plays it', pickSong([songs[3]], 3, [4])?.id === 4);
     check('a tier with no songs picks none', pickSong([songs[2]], 1, []) === null);
   }

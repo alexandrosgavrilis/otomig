@@ -32,7 +32,11 @@ import { musicMeasures, musicTier } from '../sim/music.js';
 import { loadAudioSettings, onAudioSettings } from './audio-settings.js';
 
 /**
- * Pick a song for a tier, not one of the last few played.
+ * Pick a song for a tier at random — but not from the half of that tier
+ * heard most recently, so the order stays random and nothing comes round
+ * again soon. `recent` is kept in this browser across games, so a new game
+ * or a loaded one never opens with what was just playing (Alex, Dec 16
+ * 2026: it seemed to open with the same song every time).
  * @param {object[]} songs the manifest's songs
  * @param {number} tier
  * @param {number[]} recent ids, most recent last
@@ -41,11 +45,30 @@ import { loadAudioSettings, onAudioSettings } from './audio-settings.js';
 export function pickSong(songs, tier, recent, random = Math.random) {
   const choices = songs.filter((song) => song.tiers[tier]);
   if (!choices.length) return null;
-  // Never all of them: slice(-0) would be the whole list.
-  const keep = Math.min(3, choices.length - 1);
-  const avoid = new Set(keep > 0 ? recent.slice(-keep) : []);
-  const fresh = choices.filter((song) => !avoid.has(song.id));
+  const inTier = new Set(choices.map((song) => song.id));
+  const hold = Math.floor(choices.length / 2); // Never the whole tier.
+  const held = new Set();
+  for (let i = recent.length - 1; i >= 0 && held.size < hold; i--) {
+    if (inTier.has(recent[i])) held.add(recent[i]);
+  }
+  const fresh = choices.filter((song) => !held.has(song.id));
   return fresh[Math.floor(random() * fresh.length)];
+}
+
+const RECENT_KEY = 'otomig.recentSongs';
+
+/** The songs heard lately in this browser, oldest first. Storage can be missing or throw. */
+function loadRecent() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(list) ? list.filter(Number.isInteger) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(recent) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* not remembered */ }
 }
 
 /**
@@ -77,7 +100,7 @@ export function mountSoundtrack(game, { signal } = {}) {
   let busy = false;
   /** Context time after which a new song may start. */
   let quietUntil = 0;
-  const recent = [];
+  const recent = loadRecent();
 
   /** The song's own gain, bringing it to the loudness of the rest. */
   const level = (song) => 10 ** (song.gainDb / 20);
@@ -158,6 +181,8 @@ export function mountSoundtrack(game, { signal } = {}) {
       };
       current = playing;
       recent.push(choice.song.id);
+      recent.splice(0, Math.max(0, recent.length - 24));
+      saveRecent(recent);
     } catch {
       // A song that will not load: try another in a while, not at once.
       if (context) quietUntil = context.currentTime + 30;
