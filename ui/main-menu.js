@@ -15,6 +15,7 @@ import { formatDate } from '../sim/clock.js';
 import { formatMoney } from '../sim/economy.js';
 import { loadAudioSettings, saveAudioSettings } from './audio-settings.js';
 import { playMenuMusic, setMusicMuted, musicState } from './music.js';
+import { currentTheme, toggleTheme } from './theme.js';
 
 /**
  * @param {HTMLElement} root
@@ -53,6 +54,7 @@ export function mountMainMenu(root, { onPlay, onResume, signal }) {
         <h2>${words.settings}</h2>
         <button type="button" id="mm-audio"></button>
         <button type="button" id="mm-music"></button>
+        <button type="button" id="mm-theme"></button>
         <button type="button" class="mm-back" data-back>${words.back}</button>
       </div>
     </div>
@@ -111,14 +113,16 @@ export function mountMainMenu(root, { onPlay, onResume, signal }) {
     if (file) resume(importSaveFile(file));
   });
 
-  // ─── Settings: the same two switches as the in-game cog menu ────────────
+  // ─── Settings: the same switches as the in-game cog menu ────────────────
   function labels() {
     const { muted, musicMuted } = loadAudioSettings();
     $('mm-audio').textContent = muted ? STRINGS.menu.unmuteAudio : STRINGS.menu.muteAudio;
     $('mm-music').textContent = musicMuted ? STRINGS.menu.unmuteMusic : STRINGS.menu.muteMusic;
+    $('mm-theme').textContent = currentTheme() === 'dark' ? STRINGS.menu.lightMode : STRINGS.menu.darkMode;
   }
   labels();
   $('mm-settings').addEventListener('click', () => { labels(); show('settings'); });
   $('mm-audio').addEventListener('click', () => { saveAudioSettings({ muted: !loadAudioSettings().muted }); labels(); });
   $('mm-music').addEventListener('click', () => { setMusicMuted(!loadAudioSettings().musicMuted); labels(); });
+  $('mm-theme').addEventListener('click', () => { toggleTheme(); labels(); });
 }

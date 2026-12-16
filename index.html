@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <title>OTOMIG — Open Transit On Map Info Game</title>
   <link rel="icon" type="image/png" href="ui/icon.png" />
+  <script>
+    // Light or dark before anything paints: the player's choice, else the system's (ui/theme.js).
+    try {
+      const chosen = localStorage.getItem('otomig.theme');
+      document.documentElement.dataset.theme = chosen
+        || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch {
+      document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+  </script>
 
   <!--
     MapLibre is vendored, not loaded from a CDN: the game must work offline once

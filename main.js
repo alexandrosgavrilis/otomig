@@ -28,6 +28,7 @@ import { mountTuning } from './ui/tuning.js';
 import { mountSound } from './ui/sound.js';
 import { mountSoundtrack } from './ui/soundtrack.js';
 import { mountMoodBorder } from './ui/mood-border.js';
+import { currentTheme, toggleTheme } from './ui/theme.js';
 import { playMenuMusic, stopMenuMusic, setMusicMuted } from './ui/music.js';
 import { loadAudioSettings } from './ui/audio-settings.js';
 import { mountMainMenu } from './ui/main-menu.js';
@@ -112,6 +113,7 @@ function startGame(region, loaded = null) {
           <hr />
           <button type="button" id="s-audio"></button>
           <button type="button" id="s-music"></button>
+          <button type="button" id="s-theme"></button>
           <hr />
           <button type="button" id="s-main-menu" class="danger">${STRINGS.menu.mainMenu}</button>
         </div>
@@ -317,6 +319,7 @@ function wireGameMenu(game, regionKey, sound, signal) {
   const labels = () => {
     $('s-audio').textContent = sound.muted ? STRINGS.menu.unmuteAudio : STRINGS.menu.muteAudio;
     $('s-music').textContent = loadAudioSettings().musicMuted ? STRINGS.menu.unmuteMusic : STRINGS.menu.muteMusic;
+    $('s-theme').textContent = currentTheme() === 'dark' ? STRINGS.menu.lightMode : STRINGS.menu.darkMode;
   };
   labels();
 
@@ -336,6 +339,7 @@ function wireGameMenu(game, regionKey, sound, signal) {
 
   $('s-audio').addEventListener('click', () => { sound.setMuted(!sound.muted); labels(); });
   $('s-music').addEventListener('click', () => { setMusicMuted(!loadAudioSettings().musicMuted); labels(); });
+  $('s-theme').addEventListener('click', () => { toggleTheme(); labels(); });
   // Saved first, so leaving loses nothing: Continue on the start screen
   // picks the game up again.
   $('s-main-menu').addEventListener('click', async () => {

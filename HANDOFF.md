@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Dec 16, 2026 — a soft green, gold or red frame round the map for how the network earns (§40); money at a glance: ▲/▼ tickers and a coloured balance, and the music's money rule back to last month, Creative included (§40); the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 16, 2026 — dark mode, in the colours Brave's forced dark found (§41); a soft green, gold or red frame round the map for how the network earns (§40); money at a glance: ▲/▼ tickers and a coloured balance, and the music's money rule back to last month, Creative included (§40); the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -91,7 +91,7 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 
 ```bash
 npm test                            # 834 logic assertions, plain Node, no dependencies
-npm run test:browser                # 220 assertions in real Chromium via Playwright
+npm run test:browser                # 224 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -1319,3 +1319,25 @@ Tests: 3 logic (the nets kept, a year, saved), 5 for the balance colour, and 4 b
 Alex's idea, for immersion at the cost of only a thin edge: **a feathered glow round the map** ([ui/mood-border.js](ui/mood-border.js)) — **green** while what the network earns this month (fares, intercity, advertising, subsidy) covers what running it costs (vehicles, maintenance), **gold** from 85% of it (`RENDER.MOOD_FAIR_FROM`, on the ` panel under Money), **red** below, none with nothing running. Building and loans do not count: it is the same money as the music's rule, and 100% covered is exactly the music's "in the green" — **a red frame now is the full tracks gone next month**. Everything is booked daily, so this month's ratio is good from its first day; before that day's books, last month's stands in.
 
 It sits over the map and under every panel and the top bar (z-index 2, from 44 px down), never takes a click, and fades over 2.5 s. The glow is an inset `box-shadow` (56 px blur, ~0.34 alpha) in the game's own green, the logo's gold and its red; the strength lives in style.css. Tests: 6 logic (`costRecovery`, `moodOf`), 2 browser (the three colours from a ledger set by hand; below the top bar, `pointer-events: none`).
+
+## 41. Dark mode — Dec 16 2026
+
+Alex had Brave's forced dark mode on (a browser flag) and liked what it found, so dark mode **is that look, translated into the stylesheet**: the colours were sampled pixel by pixel off his screenshots of the game, the place picker, Finances and a line's panel.
+
+| light | dark | what |
+| --- | --- | --- |
+| `#FFFFFF` (solid or see-through) | `#121212` | panels, buttons, inputs |
+| `#F4F1EA` land beige | `#272620` | the top bar, the place picker's panel |
+| `#2B2B2B` ink | `#E9E9E9` | text |
+| `#6E6A63` | `#A29E95` | captions, soft text |
+| `#DCD6CC` | `#343230` | lines and borders |
+| `#306499` | `#2A5B9A` | OTOMIG blue |
+| `#A03B2C` as text | `#FF7F6A` | red text and outlines; red **fills** keep `#A03B2C` (`--danger-solid`) |
+| `#2F7D44` | `#23B670` | green |
+| a chosen button: ink with beige text | `#2B2B2B` with `#F4F2EA` | Brave kept the already-dark chosen buttons dark, so chosen reads a shade *lighter* than the rest — a plain swap would have inverted that, hence `--chosen`/`--chosen-ink` |
+
+- **How:** `:root[data-theme="dark"]` in [style.css](style.css) redefines the tokens; the surfaces that let the map through became `rgba(var(--panel-rgb), a)` / `rgba(var(--land-rgb), a)`, keeping each one's transparency. **Everything drawn on a canvas stays as it is** — the map, the overlay, the menu's moving scene, the height profile — as it did in Brave. MapLibre's zoom buttons and credit are inverted to match. The legend's dot keeps the map dots' `#2B2B2B`, ringed in the dark so it shows.
+- **`color-scheme: dark`** is set in dark mode, so a forced-dark browser sees the page has a dark look of its own and leaves it alone; with Brave's flag still on and the game in light mode, Brave darkens it as before.
+- **The switch:** *Dark mode* / *Light mode* in the main menu's Settings and the cog menu ([ui/theme.js](ui/theme.js)), remembered in this browser (`otomig.theme`). Until the player chooses, it follows the system, live. A small script at the top of [index.html](index.html) sets it before the first paint, so a dark game never flashes white.
+
+Tests: 4 browser — Settings switches to dark, remembered, the button relabelled; a white card becomes `rgb(18, 18, 18)`; and back; and a fresh browser with a dark system opens dark.

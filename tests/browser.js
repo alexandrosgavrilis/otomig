@@ -125,6 +125,24 @@ try {
   check('Settings mutes the music, remembered, the button now saying Unmute',
     musicOff.remembered === true && /Unmute music/.test(musicOff.label), JSON.stringify(musicOff));
   await page.click('#mm-music');
+
+  // Dark mode: the switch in Settings, remembered; the page follows at once.
+  const themed = () => page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    label: document.getElementById('mm-theme').textContent,
+    remembered: localStorage.getItem('otomig.theme'),
+    card: getComputedStyle(document.getElementById('mm-settings-card')).backgroundColor,
+  }));
+  const light = await themed();
+  await page.click('#mm-theme');
+  const dark = await themed();
+  check('Settings switches to dark mode, remembered, the button now offering Light mode',
+    light.theme === 'light' && /Dark mode/.test(light.label) && dark.theme === 'dark' && dark.remembered === 'dark'
+      && /Light mode/.test(dark.label), JSON.stringify({ light, dark }));
+  check('…in Brave\'s colours: a white card turns #121212', light.card === 'rgb(255, 255, 255)'
+    && dark.card === 'rgb(18, 18, 18)', `${light.card} → ${dark.card}`);
+  await page.click('#mm-theme');
+  check('…and back', (await themed()).theme === 'light');
   await page.click('#mm-settings-card [data-back]');
   await page.click('#mm-load');
   // The list fills from IndexedDB a moment after the click.
@@ -1676,12 +1694,15 @@ try {
     check('Save to file downloads one compressed file',
       /\.otomig$/.test(download.suggestedFilename()), download.suggestedFilename());
 
-    const fresh = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    // A browser whose system is dark, which has never been told otherwise.
+    const fresh = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
     const other = await fresh.newPage();
     const otherErrors = [];
     other.on('pageerror', (error) => otherErrors.push(String(error)));
     await other.goto(BASE, { waitUntil: 'load' });
     await other.waitForSelector('#mm-play', { timeout: 10000 });
+    check('with no choice made, the game follows a dark system into dark mode',
+      await other.evaluate(() => document.documentElement.dataset.theme === 'dark'));
     await other.setInputFiles('#mm-file', filePath);
     await other.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
     await other.waitForTimeout(300);

@@ -78,7 +78,49 @@
   --positive: #2F7D44;
   --panel: #FFFFFF;
   --water: #BFD9E8;
+
+  /* The same land and panel as triplets, for surfaces that let the map through. */
+  --land-rgb: 244, 241, 234;
+  --panel-rgb: 255, 255, 255;
+  /* A chosen button, and the cursor's feedback: ink on light here; in the
+     dark a lighter dark, as Brave drew it. */
+  --chosen: var(--ink);
+  --chosen-ink: var(--land);
+  /* Red as a fill, with white on it; --danger is red as text and outline. */
+  --danger-solid: var(--danger);
 }
+
+/*
+  Dark mode (Alex, Dec 16 2026): the colours Brave's forced dark mode found
+  for this page, sampled off its screenshots — white surfaces to #121212, the
+  beige to #272620, ink to #E9E9E9, a chosen button a lighter #2B2B2B. The map
+  and everything drawn on a canvas stay as they are, as they did in Brave.
+  `color-scheme: dark` also tells a forced-dark browser this page has a dark
+  look of its own, so it does not darken it twice. Chosen in the menus, or
+  the system's until then (ui/theme.js; index.html sets it before paint).
+*/
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --land: #272620;
+  --ink: #E9E9E9;
+  --ink-soft: #A29E95;
+  --line: #343230;
+  --accent: #2A5B9A;
+  --accent-dark: #234B80;
+  --danger: #FF7F6A;
+  --danger-solid: #A03B2C;
+  --danger-faint: rgba(255, 127, 106, 0.42);
+  --danger-wash: #3A221D;
+  --positive: #23B670;
+  --panel: #121212;
+  --land-rgb: 39, 38, 32;
+  --panel-rgb: 18, 18, 18;
+  --chosen: #2B2B2B;
+  --chosen-ink: #F4F2EA;
+}
+/* MapLibre's own controls, turned the way Brave turned them. */
+:root[data-theme="dark"] .maplibregl-ctrl-group,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib { filter: invert(0.92) hue-rotate(180deg); }
 
 * { box-sizing: border-box; }
 
@@ -110,9 +152,9 @@ button {
 button:hover:not(:disabled) { border-color: var(--ink-soft); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--land);
+  background: var(--chosen);
+  border-color: var(--chosen);
+  color: var(--chosen-ink);
 }
 
 input[type="search"], input[type="text"], input[type="number"] {
@@ -265,7 +307,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   align-items: center;
   gap: 18px;
   padding: 0 14px;
-  background: rgba(244, 241, 234, 0.94);
+  background: rgba(var(--land-rgb), 0.94);
   border-bottom: 1px solid var(--line);
   z-index: 3;
   font-variant-numeric: tabular-nums;
@@ -299,7 +341,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(var(--panel-rgb), 0.94);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -314,7 +356,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   padding: 3px 7px;
   font-size: 10px;
   color: var(--ink-soft);
-  background: rgba(244, 241, 234, 0.88);
+  background: rgba(var(--land-rgb), 0.88);
   border-top-left-radius: 4px;
   max-width: 60vw;
 }
@@ -325,7 +367,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   left: 12px;
   z-index: 3;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(var(--panel-rgb), 0.94);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-size: 12px;
@@ -348,7 +390,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   z-index: 3;
   width: 250px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(var(--panel-rgb), 0.96);
   border: 1px solid var(--line);
   border-radius: 6px;
   display: flex;
@@ -412,22 +454,22 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   font-size: 10px;
   color: var(--ink-soft);
 }
-.toolbar button.on .key { color: rgba(244, 241, 234, 0.7); }
+.toolbar button.on .key { color: var(--chosen-ink); opacity: 0.7; }
 
 /* Transient feedback near the cursor: "Too far from a road." */
 .feedback {
   position: absolute;
   z-index: 5;
   padding: 5px 9px;
-  background: var(--ink);
-  color: var(--land);
+  background: var(--chosen);
+  color: var(--chosen-ink);
   border-radius: 4px;
   font-size: 12px;
   pointer-events: none;
   transform: translate(-50%, -150%);
   animation: feedback-shake 0.3s ease;
 }
-.feedback.refused { background: var(--danger); color: #fff; }
+.feedback.refused { background: var(--danger-solid); color: #fff; }
 @keyframes feedback-shake {
   0%, 100% { transform: translate(-50%, -150%); }
   25% { transform: translate(calc(-50% - 4px), -150%); }
@@ -444,7 +486,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: rgba(244, 241, 234, 0.93);
+  background: rgba(var(--land-rgb), 0.93);
   text-align: center;
 }
 .gameover h2 { margin: 0; font-size: 24px; font-weight: 600; }
@@ -505,7 +547,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   display: flex;
   gap: 5px;
   padding: 7px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(var(--panel-rgb), 0.94);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -530,7 +572,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   gap: 4px;
   min-width: 170px;
   padding: 7px;
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(var(--panel-rgb), 0.97);
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
@@ -552,7 +594,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   transform: translateX(-50%);
   z-index: 3;
   padding: 8px 10px 6px;
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(var(--panel-rgb), 0.95);
   border: 1px solid var(--line);
   border-radius: 6px;
   pointer-events: none;
@@ -604,7 +646,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   max-height: calc(100% - 140px);
   overflow-y: auto;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(var(--panel-rgb), 0.97);
   border: 1px dashed var(--ink-soft);
   border-radius: 6px;
   display: flex;
@@ -645,7 +687,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   z-index: 3;
   max-width: 230px;
   padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(var(--panel-rgb), 0.94);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-size: 12px;
@@ -657,8 +699,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .legend-row b { font-weight: 600; }
 .legend-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: var(--ink); flex: none;
+  background: #2B2B2B; flex: none; /* COLORS.passenger: the dots on the map, in either mode */
 }
+:root[data-theme="dark"] .legend-dot { box-shadow: 0 0 0 1px var(--ink-soft); }
 .legend-arc {
   width: 18px; height: 5px; border-radius: 3px; flex: none;
   background: rgba(110, 84, 168, 0.42);
@@ -688,7 +731,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   align-items: center;
   gap: 8px;
   padding: 7px 8px 7px 14px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(var(--panel-rgb), 0.96);
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 1px 0 var(--line);
@@ -721,14 +764,14 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 #tb-tools button[data-tool="bulldoze"]:hover { border-color: var(--danger); }
 #tb-tools button[data-tool="bulldoze"].on {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--danger-solid);
+  border-color: var(--danger-solid);
   color: #fff;
 }
 
 /* ─── The main menu: a live sample network, and the corner with the buttons ── */
 
-.mm { position: fixed; inset: 0; overflow: hidden; background: #FFFFFF; }
+.mm { position: fixed; inset: 0; overflow: hidden; background: var(--panel); }
 .mm-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mm-logo {
   position: absolute;
@@ -757,12 +800,12 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(var(--panel-rgb), 0.85);
   border: 2px solid var(--ink);
   border-radius: 6px;
   color: var(--ink);
 }
-.mm-actions button:hover { background: #FFFFFF; }
+.mm-actions button:hover { background: var(--panel); }
 .mm-actions .mm-play { background: var(--accent); border-color: var(--accent-dark); color: #FFFFFF; }
 .mm-actions .mm-play:hover { background: var(--accent-dark); }
 
@@ -774,7 +817,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   flex-direction: column;
   gap: 8px;
   padding: 16px;
-  background: #FFFFFF;
+  background: var(--panel);
   border: 2px solid var(--ink);
   border-radius: 6px;
 }
@@ -800,7 +843,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
     left: 16px; right: 16px; bottom: 16px; width: auto;
     padding: 14px; background: var(--land); border: 2px solid var(--ink); border-radius: 8px;
   }
-  .mm-card { max-height: 70vh; background: #FFFFFF; }
+  .mm-card { max-height: 70vh; background: var(--panel); }
 }
 
 /* The setup screen's way back to the main menu. */
