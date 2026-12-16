@@ -81,8 +81,8 @@ export function runPhase5Tests(check, near) {
     const taken = economy.takeLoan('small');
     check('taking a loan works on Normal', taken.ok);
     near('…and credits its amount', economy.balance - before, offers[0].amount, 1e-6);
-    near('…booked under loans, so the ledger still adds up',
-      economy.month.loans, offers[0].amount, 1e-6);
+    near('…booked as borrowed, so the ledger still adds up',
+      economy.month.borrowed, offers[0].amount, 1e-6);
     check('the same slot cannot be taken twice',
       economy.takeLoan('small').error === 'loanTaken');
 
@@ -95,6 +95,9 @@ export function runPhase5Tests(check, near) {
     economy.endMonth();
     near('the next month-end charges one instalment',
       afterTaking - economy.balance, offers[0].payment, 1e-6);
+    near('…booked as a loan repayment in the month it opens, to be seen all month',
+      economy.month.repayments, -offers[0].payment, 1e-6);
+    check('…not in the month just closed', economy.lastMonth.repayments === 0);
     check('…part interest, part principal',
       economy.loanIn('small').outstanding < offers[0].amount);
 
@@ -117,6 +120,7 @@ export function runPhase5Tests(check, near) {
     const before = economy.balance;
     const repaid = economy.repayLoan('medium');
     check('repaying early works', repaid.ok);
+    check('…booked as a loan repayment', economy.month.repayments <= -owed);
     near('…and costs exactly what is still owed, no penalty', before - economy.balance, owed, 1e-6);
     check('…freeing the slot', economy.loanIn('medium') === null && economy.loanOffer('medium'));
 
@@ -124,6 +128,12 @@ export function runPhase5Tests(check, near) {
     economy.balance = 10;
     check('repaying needs the money in hand',
       economy.repayLoan('large').error === 'cannotAfford' && economy.loanIn('large'));
+
+    // A save from before borrowing and repayments had rows of their own.
+    const old = Economy.fromJSON({ ...economy.toJSON(), month: { tickets: 5, loans: -700 }, lastMonth: { loans: 900 } });
+    check('an old save\'s loans row becomes its repayments or its borrowing',
+      old.month.repayments === -700 && old.lastMonth.borrowed === 900
+      && !('loans' in old.month) && !('loans' in old.lastMonth));
   }
 
   {
@@ -172,8 +182,8 @@ export function runPhase5Tests(check, near) {
     game.addVehicle(line);                    // a purchase
     runMonths(game, 1);
     const ledger = game.economy.lastMonth;
-    check('the finance panel lists every category, construction and loans included',
-      CATEGORIES.includes('construction') && CATEGORIES.includes('loans') &&
+    check('the finance panel lists every category, construction, borrowing and repayments included',
+      CATEGORIES.includes('construction') && CATEGORIES.includes('borrowed') && CATEGORIES.includes('repayments') &&
       Object.keys(ledger).every((key) => CATEGORIES.includes(key)));
     near('the month\'s rows add up to the change in the balance',
       sum(ledger), game.economy.balance - start, 1e-3);

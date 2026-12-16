@@ -451,10 +451,16 @@ function financeFigures(game) {
   figures.fare = `${formatFare(INCOME.FARE * multiplier)} · ×${multiplier.toFixed(2)}`;
   figures.fareDemand = `${STRINGS.finance.fareDemand} ×${fareFactor(multiplier).toFixed(2)}`;
 
+  // A loan taken: what it costs a month, in red like any other cost, then what is left.
   for (const loan of economy.loans) {
-    figures[`loan-${loan.slot}`] = `${formatMoney(loan.outstanding)} ${STRINGS.finance.owed} · `
-      + `${formatMoney(loan.payment)}${STRINGS.finance.perMonth} · `
-      + `${Math.ceil(loan.monthsLeft / 12 * 10) / 10} ${STRINGS.finance.yearsLeft}`;
+    figures[`loan-${loan.slot}-payment`] = {
+      text: `${formatMoney(-loan.payment)}${STRINGS.finance.perMonth}`, className: 'out',
+    };
+    figures[`loan-${loan.slot}`] = [
+      `${formatMoney(loan.outstanding)} ${STRINGS.finance.stillOwed}`,
+      `${Math.ceil(loan.monthsLeft / 12 * 10) / 10} ${STRINGS.finance.yearsLeft}`,
+      loan.fresh ? STRINGS.finance.firstRepayment : '',
+    ].filter(Boolean).join(' · ');
   }
   return figures;
 }
@@ -484,6 +490,7 @@ function financesHtml(game, refusal) {
       return `
         <div class="loan taken">
           <div class="row"><span>${name}</span><span>${formatMoney(loan.amount)}</span></div>
+          <div class="row"><span>${STRINGS.finance.repaying}</span><span data-live="loan-${slot}-payment"></span></div>
           <span class="muted" data-live="loan-${slot}"></span>
           <button type="button" data-act="repay-loan" data-loan="${slot}"
             ${economy.balance >= loan.outstanding ? '' : 'disabled'}
@@ -493,8 +500,8 @@ function financesHtml(game, refusal) {
     return `
       <div class="loan">
         <div class="row"><span>${name}</span><span>${formatMoney(offer.amount)}</span></div>
-        <span class="muted">${Math.round(offer.interest * 100)}% · ${offer.termYears} ${STRINGS.finance.years}
-          · ${formatMoney(offer.payment)}${STRINGS.finance.perMonth}</span>
+        <span class="muted">${Math.round(offer.interest * 100)}% ${STRINGS.finance.interest}
+          · ${offer.termYears} ${STRINGS.finance.years} · ${formatMoney(offer.payment)}${STRINGS.finance.perMonth}</span>
         <button type="button" data-act="take-loan" data-loan="${slot}">${STRINGS.finance.borrow}</button>
       </div>`;
   };

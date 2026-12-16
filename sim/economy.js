@@ -7,22 +7,26 @@
  * operation. Tickets are counted as they are earned during the day and scaled
  * once, at the day boundary.
  *
- * Loans are the one piece of borrowed money. Taking one credits the
- * `loans` category and every instalment debits it, so the ledger's rows always
- * add up to the change in the balance — "why did my balance jump?" has an
- * answer on the panel.
+ * Loans are the one piece of borrowed money. Taking one credits `borrowed`;
+ * every instalment, and repaying early, debits `repayments` — so the ledger's
+ * rows always add up to the change in the balance, and "why did my balance
+ * jump?" has an answer on the panel. An instalment falls due as a month
+ * opens and is booked in that month, where the player sees it all month in
+ * red (Alex, Dec 16 2026: booked in the month just closed, it only ever
+ * showed inside that month's total, and loans looked as if they did nothing).
  */
 
 import { INCOME, COSTS, DIFFICULTY, CLOCK, LOANS } from '../config.js';
 
 /**
  * The categories the finance panel reports, in display order. Construction and
- * loans are listed so the rows add up to the month's net; before Phase 5 the
- * panel left construction out and its rows did not sum to the total under them.
+ * the loans' money are listed so the rows add up to the month's net; before
+ * Phase 5 the panel left construction out and its rows did not sum to the
+ * total under them.
  */
 export const CATEGORIES = [
   'tickets', 'intercity', 'advertising', 'subsidy', 'running', 'maintenance',
-  'construction', 'loans',
+  'construction', 'borrowed', 'repayments',
 ];
 
 /** What a network earns from, and what running it costs: not building, not loans. */
@@ -172,14 +176,13 @@ export class Economy {
     this.today = { firstBoardings: 0, trips: 0, intercity: 0 };
   }
 
-  /** Close out a month: pay instalments, roll the ledger, advance Hard's clock. */
+  /** Close out a month: roll the ledger, pay the instalments due, advance Hard's clock. */
   endMonth() {
-    // Instalments land in the month they are paid for, before it is rolled.
-    this.payInstalments();
-
     this.monthNets = [...this.monthNets, this.monthNet].slice(-12);
     this.lastMonth = this.month;
     this.month = blankLedger();
+    // Due as the new month opens, so booked in it.
+    this.payInstalments();
 
     if (this.unlimited) return;
     if (this.balance < 0) this.negativeMonths++;
@@ -257,7 +260,7 @@ export class Economy {
       fresh: true,
     };
     this.loans.push(loan);
-    this.credit('loans', offer.amount);
+    this.credit('borrowed', offer.amount);
     return { ok: true, loan };
   }
 
@@ -272,7 +275,7 @@ export class Economy {
     if (!loan) return { error: 'noLoan' };
     if (this.balance < loan.outstanding) return { error: 'cannotAfford' };
     const paid = loan.outstanding;
-    this.debit('loans', paid);
+    this.debit('repayments', paid);
     this.loans = this.loans.filter((other) => other !== loan);
     return { ok: true, paid };
   }
@@ -291,7 +294,7 @@ export class Economy {
       const payment = loan.monthsLeft <= 1
         ? loan.outstanding + interest
         : Math.min(loan.payment, loan.outstanding + interest);
-      this.debit('loans', payment);
+      this.debit('repayments', payment);
       loan.outstanding = Math.max(0, loan.outstanding + interest - payment);
       loan.monthsLeft--;
     }
@@ -379,8 +382,8 @@ export class Economy {
     }
     economy.loans = (data.loans || []).map((loan) => ({ ...loan }));
     economy.monthNets = [...(data.monthNets || [])]; // Saves before Dec 16 2026 have none.
-    economy.month = { ...blankLedger(), ...data.month };
-    economy.lastMonth = { ...blankLedger(), ...data.lastMonth };
+    economy.month = renamedLoans({ ...blankLedger(), ...data.month });
+    economy.lastMonth = renamedLoans({ ...blankLedger(), ...data.lastMonth });
     return economy;
   }
 }
@@ -398,6 +401,14 @@ export function monthlyPayment(amount, annualRate, months) {
 
 function blankLedger() {
   return Object.fromEntries(CATEGORIES.map((category) => [category, 0]));
+}
+
+/** A save from before Dec 16 2026 kept loans in one row; it goes to the matching new one. */
+function renamedLoans(ledger) {
+  if (!('loans' in ledger)) return ledger;
+  const { loans, ...rest } = ledger;
+  rest[loans >= 0 ? 'borrowed' : 'repayments'] += loans;
+  return rest;
 }
 
 /** "€1.2M", "€430k", "€-5.1M" — compact money for the HUD. */

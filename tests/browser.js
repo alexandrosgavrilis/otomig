@@ -1247,19 +1247,36 @@ try {
 
     await page.click('.panel [data-act="take-loan"][data-loan="small"]');
     await page.waitForTimeout(150);
-    const loan = await page.evaluate(() => ({
-      taken: Boolean(window.otomig.game.economy.loanIn('small')),
-      repay: document.querySelectorAll('.panel [data-act="repay-loan"]').length,
-      owed: document.querySelector('.panel [data-live="loan-small"]')?.textContent || '',
-    }));
+    const loan = await page.evaluate(() => {
+      const row = (key) => {
+        const element = document.querySelector(`.panel [data-live="${key}"]`);
+        return { text: element?.textContent || '', in: element?.closest('.row')?.classList.contains('in'),
+          out: element?.closest('.row')?.classList.contains('out') };
+      };
+      return {
+        taken: Boolean(window.otomig.game.economy.loanIn('small')),
+        repay: document.querySelectorAll('.panel [data-act="repay-loan"]').length,
+        owed: document.querySelector('.panel [data-live="loan-small"]')?.textContent || '',
+        payment: row('loan-small-payment'),
+        borrowed: row('borrowed'),
+      };
+    });
     check('clicking Borrow takes the loan', loan.taken);
-    check('…and the slot offers early repayment, with what is owed',
-      loan.repay === 1 && /owed/.test(loan.owed), loan.owed);
+    check('…and the slot offers early repayment, with what is still owed',
+      loan.repay === 1 && /still owed/.test(loan.owed), loan.owed);
+    check('…what it costs a month, in red, from next month',
+      loan.payment.out && /^-€.*\/month$/.test(loan.payment.text) && /first repayment next month/.test(loan.owed),
+      JSON.stringify(loan));
+    check('…and this month shows the money as borrowed, in green', loan.borrowed.in, JSON.stringify(loan.borrowed));
     await page.screenshot({ path: join(SHOTS, '15-finances.png') });
     await page.click('.panel [data-act="repay-loan"][data-loan="small"]');
     await page.waitForTimeout(150);
     check('Repay early clears the loan',
       await page.evaluate(() => !window.otomig.game.economy.loanIn('small')));
+    check('…shown this month as a loan repayment, in red', await page.evaluate(() => {
+      const element = document.querySelector('.panel [data-live="repayments"]');
+      return element?.closest('.row')?.classList.contains('out') && /^-€/.test(element.textContent);
+    }));
   }
 
   // ─── The tuning panel (` key) ─────────────────────────────────────────────

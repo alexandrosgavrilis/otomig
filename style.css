@@ -633,7 +633,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   border-top: 1px solid var(--line);
 }
 .panel .loan button { align-self: flex-start; padding: 3px 9px; font-size: 12px; }
-.panel .loan.taken .row > span:first-child { color: var(--ink); font-weight: 600; }
+.panel .loan.taken .row:first-child > span:first-child { color: var(--ink); font-weight: 600; }
 
 /* ─── Tuning panel (` key) — a play-testing tool, not part of the game ──── */
 
