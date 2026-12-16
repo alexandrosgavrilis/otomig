@@ -11,6 +11,11 @@
  * through Lefkas reached them): a higher share, and also most residents
  * near a stop, a network that pays its way, and as many kinds of transport
  * as a place that size calls for — one in a town, more in a city.
+ *
+ * And lines, wherever the place: a compact town's trips nearly all cross it,
+ * so one line joining its halves can serve a quarter of them — which a
+ * single two-stop tram line did on Lefkas. The instruments need two lines
+ * running and the full tracks three, whatever the share (Alex, Dec 16).
  */
 
 import { AUDIO, baselineResidents } from '../config.js';
@@ -36,21 +41,25 @@ export function musicMeasures(game) {
     coverage: game.demand.coverageFraction(),
     /** Last month's running result. Before a month has closed its ledger is blank: 0. */
     result: RUNNING.reduce((sum, key) => sum + (ledger[key] ?? 0), 0),
+    /** Lines running: two stops or more, and a vehicle. */
+    lines: game.network.activeLines.length,
     modes: new Set(game.network.activeLines.map((line) => line.mode)).size,
     modesNeeded: modesNeeded(baselineResidents(game.region.meta)),
   };
 }
 
 /**
- * What the full tracks still wait for, as keys: 'share', 'coverage',
- * 'result', 'modes'. Empty when nothing. Once they play, the share and the
- * coverage may fall to MUSIC_STEP_DOWN of their thresholds before they stop.
+ * What the full tracks still wait for, as keys: 'lines', 'share',
+ * 'coverage', 'result', 'modes'. Empty when nothing. Once they play, the
+ * share and the coverage may fall to MUSIC_STEP_DOWN of their thresholds
+ * before they stop.
  * @param {ReturnType<typeof musicMeasures>} measures
  * @param {number} [current] the tier the music is in now
  */
 export function fullTracksNeed(measures, current = 0) {
   const keep = current >= 3 ? AUDIO.MUSIC_STEP_DOWN : 1;
   const need = [];
+  if (measures.lines < AUDIO.MUSIC_FULL_MIN_LINES) need.push('lines');
   if (!(measures.share >= AUDIO.MUSIC_FULL_AT * keep)) need.push('share');
   if (!(measures.coverage >= AUDIO.MUSIC_FULL_COVERAGE * keep)) need.push('coverage');
   if (!(measures.result > AUDIO.MUSIC_FULL_MIN_RESULT)) need.push('result');
@@ -69,5 +78,5 @@ export function musicTier(measures, current = 0) {
   if (!(measures.share > 0)) return 0;
   if (fullTracksNeed(measures, current).length === 0) return 3;
   const at = AUDIO.MUSIC_INSTRUMENTS_AT * (current >= 2 ? AUDIO.MUSIC_STEP_DOWN : 1);
-  return measures.share >= at ? 2 : 1;
+  return measures.lines >= AUDIO.MUSIC_INSTRUMENTS_MIN_LINES && measures.share >= at ? 2 : 1;
 }

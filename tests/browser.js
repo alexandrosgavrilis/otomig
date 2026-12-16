@@ -554,6 +554,16 @@ try {
   await page.click('#tb-tools button[data-tool="newLine"]');
   await page.keyboard.press('Escape');
 
+  // Lines drawn in the pause a game starts in are not heard until time runs.
+  await page.waitForTimeout(500);
+  const heldMusic = await page.evaluate(() => ({
+    paused: window.otomig.game.clock.paused,
+    lines: window.otomig.game.network.activeLines.length,
+    music: window.otomig.soundtrack.state,
+  }));
+  check('lines drawn before time runs start no music', heldMusic.paused && heldMusic.lines > 0
+    && heldMusic.music.share > 0 && heldMusic.music.song === null, JSON.stringify(heldMusic));
+
   // Run the simulation at 4x and watch the numbers move.
   await page.evaluate(() => {
     const game = window.otomig.game;
@@ -1410,10 +1420,14 @@ try {
     const bassline = await page.evaluate(() => window.otomig.soundtrack.state);
     check('with a line running, the soundtrack plays a bassline',
       bassline.share > 0 && bassline.tier === 1 && bassline.song === 1 && bassline.version === 1, JSON.stringify(bassline));
+    const wasSpeed = await page.evaluate(() => window.otomig.game.clock.speedIndex);
     await page.evaluate(async () => {
       const { setTunable } = await import('/sim/tuning.js');
+      window.otomig.game.clock.setSpeedIndex(1); // Nothing steps up while the clock stands.
       setTunable(window.otomig.game, 'AUDIO.MUSIC_INSTRUMENTS_AT', 0.0001);
       setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_AT', 0.0002);
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 1);
+      setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_MIN_LINES', 1);
       // The full tracks' other conditions too: no month has closed yet.
       setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_COVERAGE', 0);
       setTunable(window.otomig.game, 'AUDIO.MUSIC_FULL_MIN_RESULT', -1e6);
@@ -1427,10 +1441,11 @@ try {
     await page.evaluate(async () => {
       const { setTunable, defaultOf } = await import('/sim/tuning.js');
       for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC_FULL_COVERAGE',
-        'AUDIO.MUSIC_FULL_MIN_RESULT']) {
+        'AUDIO.MUSIC_FULL_MIN_RESULT', 'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 'AUDIO.MUSIC_FULL_MIN_LINES']) {
         setTunable(window.otomig.game, path, defaultOf(path));
       }
     });
+    await page.evaluate((speed) => window.otomig.game.clock.setSpeedIndex(speed), wasSpeed);
     check('with a line selected, hovering beside it shows where a stop would go', hovering);
     check('…and a click there inserts the stop into the line', inserted.stops === 3 && inserted.selected,
       JSON.stringify(inserted));
@@ -1648,7 +1663,11 @@ try {
     check('after a load only one game runs: Space pauses once, not twice',
       await page.evaluate((was) => window.otomig.game.clock.paused !== was, paused));
 
-    // Save to file, then open it in a browser with nothing in it at all.
+    // Save to file, then open it in a browser with nothing in it at all. The
+    // clock stopped first (from code, so no pause screen): Space above set it
+    // running, and a day ending between the reading and the file moved the money.
+    await page.evaluate(() => window.otomig.game.clock.setSpeedIndex(0));
+    const exported = await snapshot();
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 30000 }),
       page.click('#s-menu').then(() => page.click('#s-export')),
@@ -1676,9 +1695,9 @@ try {
       };
     });
     check('a save file opens in a browser that has never seen the map, network and money intact',
-      elsewhere.lines === loaded.lines && elsewhere.stops === loaded.stops
-      && elsewhere.balance === loaded.balance && elsewhere.names === loaded.names,
-      JSON.stringify({ loaded, elsewhere }));
+      elsewhere.lines === exported.lines && elsewhere.stops === exported.stops
+      && elsewhere.balance === exported.balance && elsewhere.names === exported.names,
+      JSON.stringify({ exported, elsewhere }));
     const cachedThere = await other.evaluate(async () => {
       const { listRegions } = await import('/data/cache.js');
       return (await listRegions()).length;
@@ -1726,11 +1745,15 @@ try {
       await page.evaluate(() => JSON.parse(localStorage.getItem('otomig.audio') || '{}').musicMuted === true
         && /Unmute music/.test(document.getElementById('s-music').textContent)));
     check('…which stops the soundtrack', await page.evaluate(() => window.otomig.soundtrack.state.song === null));
+    // Music only starts while time runs.
+    const wasSpeed = await page.evaluate(() => window.otomig.game.clock.speedIndex);
+    await page.evaluate(() => window.otomig.game.clock.setSpeedIndex(1));
     await page.click('#s-menu');
     await page.click('#s-music');
     await page.waitForFunction(() => window.otomig.soundtrack.state.song !== null, null, { timeout: 10000 })
       .catch(() => {});
     check('…and unmuting starts it again', await page.evaluate(() => window.otomig.soundtrack.state.song !== null));
+    await page.evaluate((speed) => window.otomig.game.clock.setSpeedIndex(speed), wasSpeed);
 
     const before = await page.evaluate(() => window.otomig.game.network.lines.size);
     await page.click('#s-menu');

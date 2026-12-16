@@ -19,6 +19,9 @@
  * blend — so only the song playing is ever decoded; the next is fetched
  * ahead as its few compressed megabytes.
  *
+ * Nothing starts while the clock is stopped: a game begins paused, and its
+ * first line is heard once it runs, not when it is drawn (Alex, Dec 16).
+ *
  * The Mute music switch silences it, as it does the menu's. The pause
  * screen fades it out and holds the song where it was until the game
  * carries on (Alex, Dec 16 2026).
@@ -216,7 +219,7 @@ export function mountSoundtrack(game, { signal } = {}) {
       lastVolume = volume();
       master.gain.setTargetAtTime(lastVolume, context.currentTime, 0.1);
     }
-    if (!manifest || muted || busy) return;
+    if (!manifest || muted || busy || game.clock.paused) return;
     const now = context.currentTime;
 
     if (current) {

@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Dec 16, 2026 — regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 16, 2026 — the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -90,8 +90,8 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 815 logic assertions, plain Node, no dependencies
-npm run test:browser                # 213 assertions in real Chromium via Playwright
+npm test                            # 820 logic assertions, plain Node, no dependencies
+npm run test:browser                # 214 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -1265,6 +1265,17 @@ The probe's lines are cruder and shorter than a player's — Alex's one line som
 **Overpass was down again** (502 at overpass-api.de; kumi.systems and private.coffee 500). `tools/import-region.js` now takes `OVERPASS_MIRROR=<interpreter URL>` to send its queries elsewhere; VK's `https://maps.mail.ru/osm/tools/overpass/api/interpreter` imported Lefkada in 54 s. The game itself still uses overpass-api.de only.
 
 Tests: 810 logic (the full tracks' four conditions, the modes by population, the running result leaving out building and loans, no full tracks before a month has closed) and 201 browser.
+
+### Later the same day: lines, and time running
+
+Alex, playing again on Lefkas: **a single two-stop tram line (Creative) brought in the instruments**, and **the bassline started before the first line ran**.
+
+- **Lines, wherever the place.** A compact town's trips nearly all cross it (anything under the 800 m walk floor is walked, not ridden), so one line joining its two halves can serve a quarter of them: measured, a two-stop bus line across Lefkada's old town 1 km apart serves 6%, and well-placed stops can reach ~25%. **The instruments now need 2 lines running and the full tracks 3** (`MUSIC_INSTRUMENTS_MIN_LINES`, `MUSIC_FULL_MIN_LINES`, on the panel), on top of the share rules; the readout shows *Lines running*, and *Full tracks still need* can say "more lines". In a city the share is the harder condition, so this only bites in small places — as Alex asked, "regardless of region".
+- **Nothing starts while the clock stands.** A game begins paused, and a finished line counted at once, so its bassline played before anything moved. The player now starts no song and steps up none while `game.clock.paused`; the first line is heard when time runs. (A song already playing when the clock is stopped from code plays on; the player's pause goes through the pause screen, §38, which fades it.)
+- Lefkada with the probe: 1 line (12 stops, 15.5%) bassline; 3 lines (41%, 73% covered) full.
+- **If the instruments still come too early in play**, check the ` panel's badge: slider values from a play-test are kept in the browser and beat the defaults.
+
+Also fixed: the browser check that a save file opens elsewhere with its money intact compared money read *before* Space started the clock with money exported *after* — whenever a game day ended in between, it failed. It now stops the clock from code and reads the money at export.
 
 ## 38. The pause screen — Dec 16 2026
 

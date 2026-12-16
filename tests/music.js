@@ -67,7 +67,7 @@ export function runMusicTests(check, near) {
     const down = AUDIO.MUSIC_STEP_DOWN;
     // A network that meets every condition for the full tracks but the share.
     const at = (share, changes = {}) => ({
-      share, coverage: 1, result: 1000, modes: 1, modesNeeded: 1, ...changes,
+      share, coverage: 1, result: 1000, lines: 10, modes: 1, modesNeeded: 1, ...changes,
     });
     check('the thresholds rise: instruments before the full tracks', two > 0 && three > two && down > 0 && down < 1);
     check('no share, no music', musicTier(at(0)) === 0 && musicTier(at(0), 3) === 0);
@@ -93,8 +93,17 @@ export function runMusicTests(check, near) {
       && fullTracksNeed(at(1, { result: -5 })).join() === 'result');
     check('…and enough kinds of transport', musicTier(at(1, { modes: 1, modesNeeded: 2 })) === 2
       && fullTracksNeed(at(1, { modes: 2, modesNeeded: 3 })).join() === 'modes');
-    check('…and say all they still need', fullTracksNeed(at(0, { coverage: 0, result: 0, modes: 0 })).join()
-      === 'share,coverage,result,modes');
+    check('…and say all they still need', fullTracksNeed(at(0, { lines: 0, coverage: 0, result: 0, modes: 0 })).join()
+      === 'lines,share,coverage,result,modes');
+
+    // Lines, wherever the place (Alex, Dec 16 2026): one two-stop tram line on Lefkas
+    // reached the instruments.
+    check('one line never earns the instruments, however much it serves',
+      musicTier(at(1, { lines: 1 })) === 1 && musicTier(at(1, { lines: 1 }), 2) === 1);
+    check('…two can', musicTier(at(two, { lines: AUDIO.MUSIC_INSTRUMENTS_MIN_LINES })) === 2);
+    check('the full tracks need three', musicTier(at(1, { lines: AUDIO.MUSIC_FULL_MIN_LINES - 1 })) === 2
+      && fullTracksNeed(at(1, { lines: AUDIO.MUSIC_FULL_MIN_LINES - 1 })).join() === 'lines'
+      && musicTier(at(1, { lines: AUDIO.MUSIC_FULL_MIN_LINES })) === 3);
     check('a town needs one kind of transport, a city more',
       modesNeeded(AUDIO.MUSIC_TWO_MODES_FROM - 1) === 1 && modesNeeded(AUDIO.MUSIC_TWO_MODES_FROM) === 2
       && modesNeeded(AUDIO.MUSIC_THREE_MODES_FROM) === 3);
@@ -106,7 +115,8 @@ export function runMusicTests(check, near) {
     const fresh = musicMeasures(game);
     check('a new game has no month in the green yet, so no full tracks', fresh.result === 0
       && fullTracksNeed(fresh).includes('result'), JSON.stringify(fresh));
-    check('one bus line is one kind of transport', fresh.modes === 1, JSON.stringify(fresh));
+    check('one bus line is one kind of transport, and one line running', fresh.modes === 1 && fresh.lines === 1,
+      JSON.stringify(fresh));
     game.economy.lastMonth = { ...game.economy.lastMonth, tickets: 5000, running: -3000, construction: -1e6, loans: -1e5 };
     near('the running result leaves out building and loans', musicMeasures(game).result, 2000, 1e-9);
   }
@@ -134,7 +144,8 @@ export function runMusicTests(check, near) {
 
   // ─── The panel and the credits ──────────────────────────────────────────
   {
-    for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC']) {
+    for (const path of ['AUDIO.MUSIC_INSTRUMENTS_AT', 'AUDIO.MUSIC_FULL_AT', 'AUDIO.MUSIC',
+      'AUDIO.MUSIC_INSTRUMENTS_MIN_LINES', 'AUDIO.MUSIC_FULL_MIN_LINES']) {
       check(`${path} has a label on the tuning panel`, Boolean(STRINGS.tuning.labels[path]));
     }
     check('the tuning panel shows the served share', Boolean(STRINGS.tuning.readout.servedShare));

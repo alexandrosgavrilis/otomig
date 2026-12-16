@@ -959,6 +959,9 @@ export const AUDIO = {
    */
   MUSIC_INSTRUMENTS_AT: 0.25,
   MUSIC_FULL_AT: 0.4,
+  /** Lines running for each, wherever the place: one line never earns the instruments. */
+  MUSIC_INSTRUMENTS_MIN_LINES: 2,
+  MUSIC_FULL_MIN_LINES: 3,
   MUSIC_FULL_COVERAGE: 0.65,
   MUSIC_FULL_MIN_RESULT: 0,
   MUSIC_TWO_MODES_FROM: 100000,
