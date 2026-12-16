@@ -18,7 +18,9 @@
  * Nothing here touches the DOM, so the Node suite tests it.
  */
 
-import { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO } from '../config.js';
+import {
+  DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO, RENDER,
+} from '../config.js';
 import { Clock } from './clock.js';
 import { musicMeasures, musicTier, fullTracksNeed } from './music.js';
 
@@ -28,7 +30,7 @@ import { musicMeasures, musicTier, fullTracksNeed } from './music.js';
  *   demand   the pair table and catchments
  *   network  interchanges, then everything downstream of the network
  */
-const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD, AUDIO };
+const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD, AUDIO, RENDER };
 
 /**
  * Every tunable, grouped for the panel. `scale` and `unit` only change how a
@@ -84,6 +86,8 @@ export const TUNABLES = [
   { group: 'music', path: 'AUDIO.MUSIC_TWO_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC_THREE_MODES_FROM', min: 0, max: 2e6, step: 10e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
   { group: 'music', path: 'AUDIO.MUSIC', min: 0, max: 1, step: 0.05, affects: 'live' },
+  // The frame round the map, read every tick.
+  { group: 'money', path: 'RENDER.MOOD_FAIR_FROM', min: 0, max: 1, step: 0.05, scale: 100, unit: '%', affects: 'live' },
 ];
 
 /**

@@ -1755,6 +1755,36 @@ try {
     check('the balance is coloured by how last month compared', loss.balance.shown === loss.balance.expected,
       JSON.stringify(loss.balance));
 
+    // The frame round the map follows this month's money.
+    const moods = await page.evaluate(async () => {
+      const { game } = window.otomig;
+      const frame = document.querySelector('.mood-border');
+      const speed = game.clock.speedIndex;
+      game.clock.setSpeedIndex(0); // Days stop booking while the ledger is set by hand.
+      const blank = Object.fromEntries(Object.keys(game.economy.month).map((key) => [key, 0]));
+      const moodWith = async (ledger) => {
+        game.economy.month = { ...blank, ...ledger };
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return frame.dataset.mood;
+      };
+      const result = {
+        good: await moodWith({ tickets: 1200, running: -1000 }),
+        fair: await moodWith({ tickets: 900, running: -1000 }),
+        poor: await moodWith({ tickets: 200, running: -1000 }),
+        clicks: getComputedStyle(frame).pointerEvents,
+        top: frame.getBoundingClientRect().top,
+        bar: document.querySelector('.topbar').getBoundingClientRect().bottom,
+        glow: getComputedStyle(frame).boxShadow,
+      };
+      game.clock.setSpeedIndex(speed);
+      return result;
+    });
+    check('a soft frame round the map is green, gold or red with this month\'s earnings against running costs',
+      moods.good === 'good' && moods.fair === 'fair' && moods.poor === 'poor' && /inset/.test(moods.glow),
+      JSON.stringify(moods));
+    check('…below the top bar, and never takes a click', moods.clicks === 'none' && Math.abs(moods.top - moods.bar) <= 1,
+      JSON.stringify(moods));
+
     // The button sound: New line clicks (a stop filling up no longer does).
     await page.click('#tb-tools button[data-tool="newLine"]');
     await page.waitForTimeout(100);

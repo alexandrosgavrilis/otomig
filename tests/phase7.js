@@ -23,7 +23,9 @@ import { RoadIndex, mayTravel } from '../build/road-routing.js';
 import { roadProximity, processBuildings } from '../model/population.js';
 import { isStale, placeFromAddress, placeLabel } from '../ui/new-game.js';
 import { balanceTrend } from '../ui/hud.js';
-import { Economy } from '../sim/economy.js';
+import { Economy, costRecovery } from '../sim/economy.js';
+import { moodOf } from '../ui/mood-border.js';
+import { RENDER } from '../config.js';
 import { Game } from '../sim/game.js';
 import { Vehicle, cycleOf, phaseOf } from '../sim/vehicles.js';
 import { placeDot, patienceFor } from '../sim/passengers.js';
@@ -600,6 +602,17 @@ function runImportFixes(check, near) {
       balanceTrend(stats({ balance: 9e5 })) === 'down' && balanceTrend(stats({ balance: -1 })) === 'down');
     check('…and never coloured in Creative, whose money has no end',
       balanceTrend(stats({ balance: Infinity, startingCapital: Infinity })) === 'flat');
+
+    // The frame round the map.
+    near('costs covered: what the network earns over what running it costs',
+      costRecovery({ tickets: 700, subsidy: 200, advertising: 50, intercity: 50, running: -800, maintenance: -200,
+        construction: -1e6, loans: -1e5 }), 1, 1e-9);
+    check('…none before anything has cost anything', costRecovery({ tickets: 500 }) === null);
+    check('the frame is green when earnings cover running costs, as the music\'s "in the green"',
+      moodOf(1) === 'good' && moodOf(1.4) === 'good');
+    check('…gold near break-even', moodOf(RENDER.MOOD_FAIR_FROM) === 'fair' && moodOf(0.99) === 'fair');
+    check('…red below', moodOf(RENDER.MOOD_FAIR_FROM - 0.01) === 'poor' && moodOf(0) === 'poor');
+    check('…and absent with nothing running', moodOf(null) === 'none');
   }
 }
 

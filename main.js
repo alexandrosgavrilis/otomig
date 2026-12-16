@@ -27,6 +27,7 @@ import { mountPanels } from './ui/panels.js';
 import { mountTuning } from './ui/tuning.js';
 import { mountSound } from './ui/sound.js';
 import { mountSoundtrack } from './ui/soundtrack.js';
+import { mountMoodBorder } from './ui/mood-border.js';
 import { playMenuMusic, stopMenuMusic, setMusicMuted } from './ui/music.js';
 import { loadAudioSettings } from './ui/audio-settings.js';
 import { mountMainMenu } from './ui/main-menu.js';
@@ -123,6 +124,7 @@ function startGame(region, loaded = null) {
 
   const map = createMap(document.getElementById('map'), region, game.frame);
   const hud = mountHud(document.getElementById('hud'), game, { ticker: document.getElementById('s-ticker') });
+  const mood = mountMoodBorder(app.querySelector('.game'), game);
   const sound = mountSound(game, { signal: shutdown.signal });
   const soundtrack = mountSoundtrack(game, { signal: shutdown.signal });
   const legend = mountLegend(document.getElementById('legend'), game);
@@ -205,6 +207,7 @@ function startGame(region, loaded = null) {
   // panel of its own.
   game.onTick(() => {
     hud.update();
+    mood.update();
     legend.update();
     toolbar.update();
     panels.update();

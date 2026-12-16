@@ -450,6 +450,22 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .gameover h2 { margin: 0; font-size: 24px; font-weight: 600; }
 .gameover p { margin: 0; color: var(--ink-soft); max-width: 380px; }
 
+/* The frame round the map (Alex, Dec 16 2026): a feathered glow in the colour
+   of how the network earns. Over the map, under every panel, and never takes
+   a click. */
+.mood-border {
+  position: absolute;
+  top: 44px; right: 0; bottom: 0; left: 0;
+  z-index: 2;
+  pointer-events: none;
+  --mood: rgba(0, 0, 0, 0);
+  box-shadow: inset 0 0 56px 6px var(--mood);
+  transition: box-shadow 2.5s ease;
+}
+.mood-border[data-mood="good"] { --mood: rgba(47, 125, 68, 0.34); }   /* --positive */
+.mood-border[data-mood="fair"] { --mood: rgba(205, 179, 65, 0.42); }  /* --gold */
+.mood-border[data-mood="poor"] { --mood: rgba(160, 59, 44, 0.34); }   /* --danger */
+
 /* The pause screen (Alex, Dec 16 2026): the game dimmed under PAUSED. It
    takes every click — a click on it carries on — except the cog and its menu,
    which open over it where they always are, and the play-testing panel. */

@@ -350,6 +350,7 @@ export const STRINGS = {
       'AUDIO.MUSIC_TWO_MODES_FROM': '…and two kinds of transport from',
       'AUDIO.MUSIC_THREE_MODES_FROM': '…and three from',
       'AUDIO.MUSIC': 'Music volume',
+      'RENDER.MOOD_FAIR_FROM': 'Frame turns gold from costs covered',
     },
     readout: {
       tripsPerDay: 'Expected trips per day',

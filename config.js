@@ -988,6 +988,11 @@ export const AUDIO = {
 };
 
 export const RENDER = {
+  /**
+   * The frame round the map (ui/mood-border.js): green while earnings cover
+   * running costs, gold from this share of them, red below (Alex, Dec 16 2026).
+   */
+  MOOD_FAIR_FROM: 0.85,
   /** Line width at default zoom, px. [spec] */
   LINE_WIDTH_PX: 6,
   /** Side-by-side offset for lines sharing a road or track, px. [spec] */

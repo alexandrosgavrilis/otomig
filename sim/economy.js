@@ -25,6 +25,21 @@ export const CATEGORIES = [
   'construction', 'loans',
 ];
 
+/** What a network earns from, and what running it costs: not building, not loans. */
+const EARNINGS = ['tickets', 'intercity', 'advertising', 'subsidy'];
+const RUNNING_COSTS = ['running', 'maintenance'];
+
+/**
+ * How far what the network earns covers what running it costs, in a
+ * month's ledger: 1 pays its way exactly, which is the music's "in the
+ * green". Null when nothing has cost anything yet.
+ */
+export function costRecovery(ledger) {
+  const costs = -RUNNING_COSTS.reduce((sum, category) => sum + (ledger[category] ?? 0), 0);
+  if (!(costs > 0)) return null;
+  return EARNINGS.reduce((sum, category) => sum + (ledger[category] ?? 0), 0) / costs;
+}
+
 export class Economy {
   /**
    * @param {string} difficulty key into DIFFICULTY
