@@ -12,6 +12,10 @@
  * near a stop, a network that pays its way, and as many kinds of transport
  * as a place that size calls for — one in a town, more in a city.
  *
+ * The money is a year's running result, and none of it counts in Creative,
+ * where money has no end (Alex, Dec 16: a big Creative network on Lefkas in
+ * a tourist winter, in the red that month, kept only the instruments).
+ *
  * And lines, wherever the place: a compact town's trips nearly all cross it,
  * so one line joining its halves can serve a quarter of them — which a
  * single two-stop tram line did on Lefkas. The instruments need two lines
@@ -19,9 +23,6 @@
  */
 
 import { AUDIO, baselineResidents } from '../config.js';
-
-/** The ledger rows for running the network: not building it, not loans. */
-const RUNNING = ['tickets', 'intercity', 'advertising', 'subsidy', 'running', 'maintenance'];
 
 /** Kinds of transport the full tracks need, for a region of this many year-round residents. */
 export function modesNeeded(residents) {
@@ -33,14 +34,16 @@ export function modesNeeded(residents) {
  * @param {import('./game.js').Game} game
  */
 export function musicMeasures(game) {
-  const ledger = game.economy.lastMonth;
+  const { economy } = game;
   return {
     /** Of the region's trips, the share the network serves (DemandModel.servedShare). */
     share: game.demand.servedShare(),
     /** Of the region's residents, the share near a served stop. */
     coverage: game.demand.coverageFraction(),
-    /** Last month's running result. Before a month has closed its ledger is blank: 0. */
-    result: RUNNING.reduce((sum, key) => sum + (ledger[key] ?? 0), 0),
+    /** The running result of the last twelve closed months; 0 before one has closed. */
+    result: economy.runningResults.reduce((sum, value) => sum + value, 0),
+    /** Whether the money counts: not in Creative. */
+    moneyMatters: !economy.unlimited,
     /** Lines running: two stops or more, and a vehicle. */
     lines: game.network.activeLines.length,
     modes: new Set(game.network.activeLines.map((line) => line.mode)).size,
@@ -62,7 +65,7 @@ export function fullTracksNeed(measures, current = 0) {
   if (measures.lines < AUDIO.MUSIC_FULL_MIN_LINES) need.push('lines');
   if (!(measures.share >= AUDIO.MUSIC_FULL_AT * keep)) need.push('share');
   if (!(measures.coverage >= AUDIO.MUSIC_FULL_COVERAGE * keep)) need.push('coverage');
-  if (!(measures.result > AUDIO.MUSIC_FULL_MIN_RESULT)) need.push('result');
+  if (measures.moneyMatters && !(measures.result > AUDIO.MUSIC_FULL_MIN_RESULT)) need.push('result');
   if (measures.modes < measures.modesNeeded) need.push('modes');
   return need;
 }

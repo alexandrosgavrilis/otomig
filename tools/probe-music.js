@@ -96,6 +96,6 @@ for (let n = 1; n <= Number(maxLines); n++) {
   const tier = musicTier(figures);
   console.log(`  ${n} line${n > 1 ? 's' : ' '} (${line?.stops.length ?? 0} stops): `
     + `served ${(figures.share * 100).toFixed(1).padStart(4)}%  covered ${(figures.coverage * 100).toFixed(0).padStart(3)}%  `
-    + `result €${Math.round(figures.result / 1000)}k/month  → ${TIERS[tier]}`
+    + `result €${Math.round(figures.result / 1000)}k over the year${figures.moneyMatters ? '' : ' (not counted)'}  → ${TIERS[tier]}`
     + (tier < 3 ? `  (full needs ${fullTracksNeed(figures).join(', ')})` : ''));
 }

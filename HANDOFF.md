@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Dec 16, 2026 — the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 16, 2026 — the full tracks' money condition is a year's running result, and none in Creative (§37, last); the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -90,7 +90,7 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 820 logic assertions, plain Node, no dependencies
+npm test                            # 825 logic assertions, plain Node, no dependencies
 npm run test:browser                # 214 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
@@ -1299,3 +1299,11 @@ Alex: the list of imported regions on the place-picking screen showed bare coord
 Checked in a real browser: the lookup for Lefkada's centre returns *Lefkada, Kalligoni* and the cached list shows it. **Not yet checked end to end through an import** — Overpass was down all day (main server 502, VK's mirror 504 this time). `test:live` now asserts the name of its Athens import; run it when Overpass is back.
 
 Tests: 5 logic (the three real addresses, a village, no answer); 1 live (not run).
+
+### Last that day: a year in the green, and no money in Creative
+
+Alex, on Lefkas in **Creative**, January in the **Tourist** profile, with ten-odd lines across the town and out round the lagoon: only the instruments played where the full tracks plainly should. The money condition — last month's running result above zero — was what held them: Creative has no subsidy, and a tourist town's winter is quiet while every bus still costs ~€21k a month (the HUD said −€223k).
+
+- **The money is now a year's running result**: `Economy.runningResults` keeps each closed month's (fares, intercity, advertising and subsidy against running and maintenance, from `runningResult(ledger)` in [sim/economy.js](sim/economy.js)), the last twelve, saved with the game; saves from before it start with none. So a tourist town's summer carries its winter, and the music does not fall back every off-season.
+- **None of it counts in Creative**, where money has no end. The panel says *not needed in Creative* where the year's result would be.
+- Lefkada, Creative, Tourist, by the probe: 3 lines 35% served (instruments, short of the 40% share), 4 lines 54% and 89% covered (full). If three good lines should already be enough, `MUSIC_FULL_AT` (40%) is the slider.
