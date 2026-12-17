@@ -72,6 +72,14 @@ async function loudness(file) {
   return Number(matches.at(-1)[1]);
 }
 
+/** A file's own title, artist and comment tags, as encoded. */
+async function tagsOf(file) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=title,artist,comment',
+    '-of', 'json', file]);
+  const tags = JSON.parse(stdout).format?.tags ?? {};
+  return { title: tags.title, artist: tags.artist, comment: tags.comment };
+}
+
 async function seconds(file) {
   const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
   return Math.round(Number(stdout) * 100) / 100;
@@ -110,7 +118,6 @@ for (const song of songs.values()) {
 }
 
 mkdirSync(join(OUT, 'tracks'), { recursive: true });
-const catalogueTime = statSync(CATALOGUE).mtimeMs;
 
 // Measure, and encode what changed.
 const jobs = [];
@@ -121,13 +128,20 @@ await pool(jobs, async ({ song, tier, original }) => {
   const out = join(OUT, song.files[tier]);
   const levels = song.levels ??= {};
   levels[tier] = await loudness(original);
-  const fresh = existsSync(out) && statSync(out).mtimeMs > Math.max(statSync(original).mtimeMs, catalogueTime);
-  if (fresh) return;
   const version = !song.stems ? '' : tier === '1' ? ' (bassline)' : tier === '2' ? ' (bassline and instruments)' : '';
+  const tags = {
+    title: `${song.title}${version}`,
+    artist: song.artist,
+    comment: `CC ${song.licence} 3.0, ${licenceUrl(song.licence)} - https://www.newgrounds.com/audio/listen/${song.id}`,
+  };
+  // Encoded already, from this original, with these credits: left alone. (A
+  // song added to the catalogue used to re-encode every file, its date being
+  // newer than all of them — identically, but a minute each time.)
+  if (existsSync(out) && statSync(out).mtimeMs > statSync(original).mtimeMs
+    && JSON.stringify(await tagsOf(out)) === JSON.stringify(tags)) return;
   await run('ffmpeg', ['-y', '-v', 'error', '-i', original, '-map', '0:a:0', '-map_metadata', '-1',
     '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', BITRATE, '-id3v2_version', '3',
-    '-metadata', `title=${song.title}${version}`, '-metadata', `artist=${song.artist}`,
-    '-metadata', `comment=CC ${song.licence} 3.0, ${licenceUrl(song.licence)} - https://www.newgrounds.com/audio/listen/${song.id}`,
+    '-metadata', `title=${tags.title}`, '-metadata', `artist=${tags.artist}`, '-metadata', `comment=${tags.comment}`,
     out]);
   console.log(`encoded ${song.files[tier]}`);
 });

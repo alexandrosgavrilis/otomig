@@ -70,7 +70,8 @@ export function fullTracksNeed(measures, current = 0) {
 /**
  * The tier the figures earn. Leaving one takes falling below
  * MUSIC_STEP_DOWN of its threshold, so figures hovering at one do not
- * flicker; and the music itself only steps down between songs.
+ * flicker; and the music follows a fall only once it has held a while
+ * (AUDIO.MUSIC_STEP_DOWN_AFTER_S, ui/soundtrack.js).
  * @param {ReturnType<typeof musicMeasures>} measures
  * @param {number} [current] the tier the music is in now
  */
