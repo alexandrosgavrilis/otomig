@@ -29,6 +29,7 @@ The spec ([Open Transit On Map Info Game — Build Prompt & Design Spec.md](Open
 - **Ferry lines are dashed on the sea** (Q6 answered).
 - **Size (Q1, answered):** at every zoom, **twice as long and twice as wide as a bus** — 26 × 14 px at scale 1, scaled with zoom exactly as other vehicles are. Real ferries are bigger still, but more would look odd in the game.
 - **Routes (Q5, answered):** found **automatically between the terminals** the player clicks, **routing intelligently round islands and other obstacles**, keeping **at least 100 m from anything that isn't a terminal**. That distance is a tunable: it may need lowering later so boats can dock in marinas.
+- **Terminals (Q7, answered):** **simple ramps**, connected to the **existing road network**, placed **where a road comes down close enough to sea level** — §5.2.
 - **Ferries may also run on sufficiently large rivers** — decided algorithmically (§5.3, *Which water is wide enough*). Q12 (lakes) follows from the same rule.
 - **The main menu changes a little** — §5.8: a small light-blue sea triangle in the top-left corner, opposite the corner with the menu buttons, with a dashed semicircular ferry line and a ferry coming in from the open sea and leaving again. **It must not cover the logo, and the logo does not move.**
 
@@ -96,7 +97,21 @@ Ordered roughly as it should be done. File references are to today's code.
 - Retire the `FERRY` placeholder block once its figures have homes; the `tests/phase7.js` ferry-groundwork assertions change from "planned and absent" to "playable".
 
 ### 5.2 Terminals — [model/network.js](model/network.js), [sim/game.js](sim/game.js)
-A ferry stop must stand **on the shore**: within `FERRY.terminalShoreM` of water **and** on (or near) the road network, so people can walk to it. Today `addStop` branches `isRail(mode)` → `addStation`, else road snapping. Ferry needs a third branch: snap to the nearest road point that is within reach of sea (the terrain grid's sea cells, `isSea` in [model/region.js](model/region.js), or the coastline polygons `region.sea`). Refusals need their own words ("Too far from the water") — `STRINGS.errors`.
+**Decided (Q7): a terminal is just a ramp** — a slipway where boats tie up and people and cars walk or drive on — **joined to the existing road network, where a road comes down close enough to sea level.** No piers or harbour works are built; existing OSM terminals are not required (`amenity=ferry_terminal` could still suggest spots, optional).
+
+**Where a click may put one:**
+1. **On a road** — snapped as a bus stop is (`RoadIndex.snap`), so passengers walk to it along streets like to any stop. Every road class should count (memory: players don't learn road classes).
+2. **Low enough:** the terrain height at that road point ≤ `FERRY_RAMP_MAX_HEIGHT_M` — a few metres, e.g. **5 m** — a tunable. A coast road on a cliff fails; a harbour front passes.
+3. **At the water:** within `terminalShoreM` (60 m placeholder) of **navigable** water (§5.3's clearance rule, measured with the approach-corridor allowance) — not just any wet cell, or a ramp on a creek would be accepted and then have no route out.
+4. The ramp itself: a point on the shoreline nearest the road point, where the boat ties up; the terminal's stop is drawn at the road end, its ramp — if drawn at all — a short stroke from the road down to the water.
+
+**Measuring "close to sea level", carefully:** the height grid is 30 m a cell from SRTM-class data, coarse and noisy along coasts, and `settleSea` lowers open sea to `REGION.FLAT_SEA_DEPTH_M` (−1 m). Sampling `heightAt` at the road point blends land and sea cells near the shore. Safer: the **lowest height within ~30 m of the road point that is still land** (`!isSea`), or the road point's height bilinearly sampled — try both on a real coast (Nydri's quay, Lefkada town's waterfront, and a cliff road for a refusal) before trusting either.
+
+**Refusals, in words** (`STRINGS.errors`): "Too far from the water", "Too high above the sea for a ramp", "No water wide enough for a ferry here".
+
+**Cost:** a ramp is cheap next to a station — `COSTS.STOP.ferry` to be researched (a concrete slipway; the placeholder €2M "terminal" is too much for a ramp). Maintenance follows from the cost as for every stop.
+
+Today `addStop` branches `isRail(mode)` → `addStation`, else road snapping; the ferry branch is road snapping **plus** the two checks above.
 
 ### 5.3 Routes over water — new, e.g. `build/water-routing.js`
 The counterpart of `RoadIndex.stopPath` for roads and track routing for rail. Today `Network.routeSegment` branches `isRail` (track) and otherwise roads. Ferry: a path between two terminals **over water only**.
@@ -184,7 +199,7 @@ Recommendations given where there is an obvious default.
 
 **Q6 — The line on the map.** ~~Answered, Dec 18: dashed on the sea~~ — §5.7.
 
-**Q7 — Where terminals may go (blocking).**
+**Q7 — Where terminals may go.** ~~Answered, Dec 18: ramps joined to the road network where a road is close enough to sea level~~ — §5.2. Its two numbers (the ramp's height limit, 5 m suggested; its distance to water, 60 m) are tunables to settle in play. The original options, for the record:
 - anywhere on the shore that a road reaches, at a building cost; or
 - only at existing piers or OSM ferry terminals (free, like existing railway, Phase 6); or
 - both: existing terminals cheap, new ones dear?
@@ -205,7 +220,7 @@ Recommendations given where there is an obvious default.
 
 ## 7. Suggested order
 
-1. Alex answers Q7 — Q1 and Q5 are answered (the rest have defaults).
+1. Q1, Q5 and Q7 are answered; the remaining questions have defaults the session can go with, asking Alex as each comes up.
 2. Research the remaining costs (§3) into [RESEARCH.md](RESEARCH.md); write the figures (§5.1).
 3. The vehicle drawing (§4) and the dashed line (§5.7) — quick, visible, and checkable on a contact sheet like the consists of HANDOFF §43. Then the main menu's sea corner (§5.8), which needs only those two and no routing — a good early, visible piece.
 4. Water routing (§5.3), measured on a Lefkada import — the hard part.
