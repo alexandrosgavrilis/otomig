@@ -75,6 +75,10 @@ export function putSave(slot, state) {
   return run(STORE_SAVES, 'readwrite', (store) => store.put(state, slot));
 }
 
+export function deleteSave(slot) {
+  return run(STORE_SAVES, 'readwrite', (store) => store.delete(slot));
+}
+
 export function listSaves() {
   return run(STORE_SAVES, 'readonly', (store) => store.getAll());
 }

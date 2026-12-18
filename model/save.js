@@ -17,7 +17,7 @@
 
 import { SAVE } from '../config.js';
 import {
-  getSave, putSave, listSaves, getRegion, putRegion,
+  getSave, putSave, listSaves, getRegion, putRegion, deleteSave,
 } from '../data/cache.js';
 import { reviveRegion, serialiseRegion } from './region.js';
 import { Game } from '../sim/game.js';
@@ -129,6 +129,15 @@ export async function listSaveSlots() {
       date: save.clock ? { day: save.clock.dayOfMonth, month: save.clock.month, year: save.clock.year } : null,
       balance: save.economy?.balance,
     }));
+}
+
+/**
+ * Throw a save away (Alex, Dec 18 2026). Only the save: its region stays
+ * cached, so another save of the same place, or a new game there, still
+ * opens without importing it again.
+ */
+export function deleteSaveSlot(slot) {
+  return deleteSave(slot);
 }
 
 /** Autosave, called when the in-game month rolls over. */

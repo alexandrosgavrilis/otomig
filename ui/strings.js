@@ -27,6 +27,8 @@ export const STRINGS = {
     settings: 'Settings',
     back: 'Back',
     noSaves: 'Nothing saved in this browser yet.',
+    deleteSave: 'Delete this save',
+    confirmDelete: 'Click again to delete it',
     toMenu: '← Main menu',
   },
 

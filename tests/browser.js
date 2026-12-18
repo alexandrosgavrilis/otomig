@@ -1933,6 +1933,20 @@ try {
     await page.waitForSelector('#mm-play', { timeout: 10000 });
     await page.click('#mm-load');
     await page.waitForSelector('#mm-continue li', { timeout: 10000 });
+
+    // Each save has a red bin: a first click arms it, a second deletes.
+    const saveCount = () => page.evaluate(() => document.querySelectorAll('#mm-continue li').length);
+    const saves = await saveCount();
+    await page.click('#mm-continue li:last-child .mm-bin');
+    const armed = { count: await saveCount(), armed: await page.evaluate(() =>
+      document.querySelector('#mm-continue li:last-child .mm-bin').classList.contains('armed')) };
+    await page.click('#mm-continue li:last-child .mm-bin');
+    await page.waitForFunction((n) => document.querySelectorAll('#mm-continue li').length === n - 1, saves,
+      { timeout: 5000 }).catch(() => {});
+    check('a save\'s bin asks first, then deletes it, without loading it',
+      saves >= 2 && armed.count === saves && armed.armed && await saveCount() === saves - 1
+        && await page.evaluate(() => !window.otomig), JSON.stringify({ saves, armed, now: await saveCount() }));
+
     await page.click('#mm-continue li');
     await page.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
     check('…and the menu music stops once a game is under way',
