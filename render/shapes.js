@@ -50,7 +50,7 @@ export function strokePath(ctx, points, color, width) {
  * follow it, so they stay legible at every zoom.
  */
 export function drawLinePattern(ctx, points, mode, color, width) {
-  if (mode === 'bus' || points.length < 2) return;
+  if (mode === 'bus' || mode === 'ferry' || points.length < 2) return;
 
   const spacing = Math.max(10, width * 2.2);
   const size = width * 0.26;
@@ -97,16 +97,37 @@ function drawMark(ctx, mode, x, y, size, angle) {
 }
 
 /**
+ * A ferry line: dashes in the line's colour, as on a map of sea routes
+ * (Alex, Dec 18 2026). The dashes scale with the width, and so with zoom.
+ * The main menu's ferry line is drawn with this too, so the two match.
+ */
+export function strokeDashedPath(ctx, points, color, width) {
+  ctx.save();
+  ctx.setLineDash([width * 1.6, width * 1.1]);
+  // Butt ends: round caps would close the gaps up at this width.
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Each mode's vehicle, front first, as pieces along its path (Alex, Dec 16
  * 2026). A look only: capacity is MODES', which these agree with — a tram
  * twice a bus, a metro of three cars. Lengths in pixels at scale 1; a `link`
- * is a gap bridged by a coupling. Every mode's ends look alike, because
- * vehicles run both ways.
+ * is a gap bridged by a coupling. A land vehicle's ends look alike, because
+ * it runs both ways; a ferry has a bow, and turns round with its line.
  *
  *   bus    one plain car
  *   tram   two cars with rounded ends, coupled
  *   metro  a pointed car, a square one, a pointed one
  *   train  [square][carriage][square][carriage][square]
+ *   ferry  one boat, twice a bus each way (Alex's drawing — see drawFerry)
  */
 const CONSISTS = {
   bus: [{ body: 'box', length: 13 }],
@@ -115,6 +136,7 @@ const CONSISTS = {
     { link: 1.5 }, { body: 'noseBack', length: 9 }],
   train: [{ body: 'cab', length: 4 }, { body: 'box', length: 11 }, { body: 'cab', length: 4 },
     { body: 'box', length: 11 }, { body: 'cab', length: 4 }],
+  ferry: [{ body: 'ferry', length: 26 }],
 };
 
 /**
@@ -172,6 +194,12 @@ export function drawVehicle(ctx, poseAt, mode, color, load, scale = 1) {
     ctx.translate((ax + bx) / 2, (ay + by) / 2);
     ctx.rotate(Math.atan2(ay - by, ax - bx));
 
+    if (piece.body === 'ferry') {
+      drawFerry(ctx, piece.span, size, color, load);
+      ctx.restore();
+      continue;
+    }
+
     if (piece.body === 'cab') {
       // The train's little squares — a cab at each end, a coupling between —
       // darker, and outlined like the carriages so they read on the line.
@@ -215,6 +243,99 @@ export function drawVehicle(ctx, poseAt, mode, color, load, scale = 1) {
     }
     ctx.restore();
   }
+}
+
+/**
+ * The ferry, from Alex's drawing (HANDOFF_ferries.md §4), its bow towards
+ * +x: the drawing faces left, so it is mirrored. Every part is placed by its
+ * pixels in the drawing — the ship runs from x 15 at the bow to 119 at the
+ * stern, its hull 42 tall about y 42 — stretched to 26 × 14 at scale 1,
+ * twice a bus each way. Drawn over a top-down photo of a real ferry (Alex,
+ * Dec 18 2026); many look as if sailing backwards, so the shape is kept as
+ * drawn, not smoothed into a boat.
+ *
+ *   front block  pale, x 15–35 by y 31–54, over the hull's bow
+ *   hull         the line colour, outlined: its bow cut back in straight
+ *                diagonals to the ramp, its stern tapering from x 102 to a
+ *                point at x 119
+ *   load         a dark window, x 35–73 by y 28–57, filling from aft
+ *   bridge       darker, x 73–88 by y 17–67, proud of the hull both sides
+ *   deck         a shade lighter, a square block x 95–114 by y 25–59 on the
+ *                stern, its corners standing over the taper
+ *   chevron      white, across the bridge, pointing to the bow
+ *
+ * @param {number} length the boat's length on screen, px
+ * @param {number} size the vehicle scale
+ */
+function drawFerry(ctx, length, size, color, load) {
+  const sx = length / 105;
+  const sy = 14 * size / 42;
+  // Drawing pixels to ours: bow (x 15) at +length/2, the hull's middle (y 42) at 0.
+  const X = (x) => length / 2 - (x - 15) * sx;
+  const Y = (y) => (y - 42) * sy;
+  const ink = shade(color, -0.45);
+  const outline = () => { ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.stroke(); };
+  /** A path through drawing points; `[x, y, cx, cy]` curves there round a control point. */
+  const path = (points) => {
+    ctx.beginPath();
+    points.forEach(([x, y, cx, cy], i) => {
+      if (i === 0) ctx.moveTo(X(x), Y(y));
+      else if (cx === undefined) ctx.lineTo(X(x), Y(y));
+      else ctx.quadraticCurveTo(X(cx), Y(cy), X(x), Y(y));
+    });
+    ctx.closePath();
+  };
+  const box = (x0, y0, x1, y1) => { ctx.beginPath(); ctx.rect(X(x1), Y(y0), X(x0) - X(x1), Y(y1) - Y(y0)); };
+
+  // The hull: its bow cut back straight to the ramp, a point at the stern.
+  path([[37, 21], [102, 21], [116, 35], [116, 49, 120, 42], [102, 63], [37, 63],
+    [28, 54.5], [28, 30.5]]);
+  ctx.fillStyle = color;
+  ctx.fill();
+  outline();
+
+  // The deck on the stern: square, a shade lighter, unoutlined, as drawn.
+  box(95, 25, 114, 59);
+  ctx.fillStyle = shade(color, 0.08);
+  ctx.fill();
+
+  // The front block, over the bow.
+  box(15, 31, 35, 54);
+  ctx.fillStyle = shade(color, 0.35);
+  ctx.fill();
+  outline();
+
+  // The load window: the hull shows through until it fills, from aft.
+  box(35, 28, 73, 57);
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = shade(color, -0.3);
+  ctx.stroke();
+  const filled = Math.min(1, Math.max(0, load));
+  if (filled > 0) {
+    const back = X(73);
+    ctx.fillStyle = shade(color, -0.4);
+    ctx.fillRect(back, Y(28), (X(35) - back) * filled, Y(57) - Y(28));
+  }
+
+  // The bridge, its corners a little rounded, proud of the hull.
+  path([[75, 17], [86, 17], [88, 19, 88, 17], [88, 65], [86, 67, 88, 67], [75, 67],
+    [73, 65, 73, 67], [73, 19], [75, 17, 73, 17]]);
+  ctx.fillStyle = shade(color, -0.25);
+  ctx.fill();
+  outline();
+
+  // The direction chevron, light as on every vehicle, across the bridge's
+  // whole width and pointing to the bow (Alex, Dec 18 2026).
+  ctx.beginPath();
+  ctx.moveTo(X(85.5), Y(21));
+  ctx.lineTo(X(76), Y(42));
+  ctx.lineTo(X(85.5), Y(63));
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  // As bold as the other vehicles' chevrons, a little more on a big boat.
+  ctx.lineWidth = Math.min(2, Math.max(1.2, 0.9 * size));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
 }
 
 /** One car's outline, its front towards +x. */

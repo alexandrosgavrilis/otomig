@@ -468,6 +468,12 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   color: var(--ink-soft);
 }
 .toolbar button.on .key { color: var(--chosen-ink); opacity: 0.7; }
+/* The Ferry button while the region's one free ferry line is still to be had. */
+.toolbar button.gift::after {
+  content: 'FREE'; margin-left: 6px; padding: 0 4px; border-radius: 3px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.06em; vertical-align: 1px;
+  color: #fff; background: var(--positive);
+}
 
 /* Transient feedback near the cursor: "Too far from a road." */
 .feedback {

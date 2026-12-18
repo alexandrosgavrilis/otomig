@@ -81,6 +81,19 @@ export function buildingsToGeoJSON(buildings) {
   };
 }
 
+/**
+ * Piers and breakwaters, which ferries keep clear of (HANDOFF_ferries.md
+ * §5.3): lines and areas, drawn as land on the water so the player sees
+ * what a route bends round.
+ */
+export function piersToGeoJSON(piers) {
+  const lines = (piers?.lines || []).filter((line) => line.length >= 2).map((coordinates) => ({
+    type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {},
+  }));
+  const areas = waterToGeoJSON(piers?.areas || []).features;
+  return { type: 'FeatureCollection', features: [...lines, ...areas] };
+}
+
 /** Lake and river rings to GeoJSON polygons. */
 export function waterToGeoJSON(water) {
   return {
@@ -155,7 +168,10 @@ export function buildStyle(region, frame) {
   const sources = {
     // OSM's coastline when the import found one; otherwise the elevation trace.
     sea: { type: 'geojson', data: region.sea ?? buildSeaPolygons(region.terrain, frame) },
-    water: { type: 'geojson', data: waterToGeoJSON(region.water) },
+    water: { type: 'geojson', data: waterToGeoJSON(region.water || []) },
+    // Islands in rivers and lakes, and piers and breakwaters: land on the water.
+    waterHoles: { type: 'geojson', data: waterToGeoJSON(region.waterHoles || []) },
+    piers: { type: 'geojson', data: piersToGeoJSON(region.piers) },
     buildings: { type: 'geojson', data: buildingsToGeoJSON(region.buildings) },
     contours: { type: 'geojson', data: region.contours },
     roadsMajor: { type: 'geojson', data: roadsToGeoJSON(region.roads, 'major') },
@@ -192,6 +208,20 @@ export function buildStyle(region, frame) {
 
     { id: 'sea', type: 'fill', source: 'sea', paint: { 'fill-color': COLORS.water } },
     { id: 'water', type: 'fill', source: 'water', paint: { 'fill-color': COLORS.water } },
+    { id: 'water-holes', type: 'fill', source: 'waterHoles', paint: { 'fill-color': COLORS.land } },
+    {
+      id: 'piers-area', type: 'fill', source: 'piers', filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': COLORS.land },
+    },
+    {
+      // About ten metres wide at every zoom: the width the ferry routing gives them.
+      id: 'piers-line', type: 'line', source: 'piers', filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-cap': 'round' },
+      paint: {
+        'line-color': COLORS.land,
+        'line-width': ['interpolate', ['exponential', 2], ['zoom'], 10, 0.6, 18, 21],
+      },
+    },
 
     // Buildings sit under the roads, so a street always reads on top of the
     // blocks it runs between. The outline only appears once zoomed in enough

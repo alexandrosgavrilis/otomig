@@ -19,7 +19,7 @@
  */
 
 import {
-  DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO, RENDER,
+  DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, CLOCK, INTERCITY, BUILD, AUDIO, RENDER, FERRY,
 } from '../config.js';
 import { Clock } from './clock.js';
 import { musicMeasures, musicTier, fullTracksNeed } from './music.js';
@@ -30,7 +30,7 @@ import { musicMeasures, musicTier, fullTracksNeed } from './music.js';
  *   demand   the pair table and catchments
  *   network  interchanges, then everything downstream of the network
  */
-const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD, AUDIO, RENDER };
+const ROOTS = { DEMAND, PATIENCE, ROUTING, DIFFICULTY, INCOME, COSTS, INTERCITY, BUILD, AUDIO, RENDER, FERRY };
 
 /**
  * Every tunable, grouped for the panel. `scale` and `unit` only change how a
@@ -49,6 +49,7 @@ export const TUNABLES = [
   { group: 'demand', path: 'DEMAND.CATCHMENT_M.tram', min: 100, max: 1500, step: 25, unit: 'm', affects: 'demand' },
   { group: 'demand', path: 'DEMAND.CATCHMENT_M.metro', min: 100, max: 1500, step: 25, unit: 'm', affects: 'demand' },
   { group: 'demand', path: 'DEMAND.CATCHMENT_M.train', min: 100, max: 1500, step: 25, unit: 'm', affects: 'demand' },
+  { group: 'demand', path: 'DEMAND.CATCHMENT_M.ferry', min: 100, max: 2000, step: 25, unit: 'm', affects: 'demand' },
 
   { group: 'routing', path: 'ROUTING.TRANSFER_PENALTY_S', min: 0, max: 1200, step: 30, scale: 1 / 60, unit: 'min', affects: 'network' },
   { group: 'routing', path: 'ROUTING.TIMETABLE_HEADWAY_S', min: 120, max: 3600, step: 60, scale: 1 / 60, unit: 'min', affects: 'network' },
@@ -71,6 +72,22 @@ export const TUNABLES = [
   { group: 'money', path: 'COSTS.RUNNING_PER_VEHICLE_YEAR.tram', min: 0, max: 3e6, step: 50e3, scale: 1e-3, unit: 'k€/yr', affects: 'live' },
   { group: 'money', path: 'COSTS.RUNNING_PER_VEHICLE_YEAR.metro', min: 0, max: 8e6, step: 100e3, scale: 1e-3, unit: 'k€/yr', affects: 'live' },
   { group: 'money', path: 'COSTS.RUNNING_PER_VEHICLE_YEAR.train', min: 0, max: 8e6, step: 100e3, scale: 1e-3, unit: 'k€/yr', affects: 'live' },
+  { group: 'money', path: 'COSTS.RUNNING_PER_VEHICLE_YEAR.ferry', min: 0, max: 6e6, step: 50e3, scale: 1e-3, unit: 'k€/yr', affects: 'live' },
+  { group: 'money', path: 'INCOME.FERRY_FARE', min: 0, max: 10, step: 0.05, unit: '€', affects: 'live' },
+  // A boat and a ramp: what the next one bought costs.
+  { group: 'money', path: 'COSTS.VEHICLE.ferry', min: 0, max: 30e6, step: 0.25e6, scale: 1e-6, unit: 'M€', affects: 'live' },
+  { group: 'money', path: 'COSTS.STOP.ferry', min: 0, max: 5e6, step: 0.05e6, scale: 1e-6, unit: 'M€', affects: 'live' },
+
+  // Read whenever a terminal is placed or a ferry route is found, so they
+  // apply to the next one; lines already drawn keep the way they were given.
+  { group: 'ferries', path: 'FERRY.FREE_LINE_MAX_RESIDENTS', min: 0, max: 200e3, step: 1e3, scale: 1e-3, unit: 'k residents', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.MIN_CLEARANCE_M', min: 10, max: 300, step: 5, unit: 'm', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.APPROACH_M', min: 50, max: 1500, step: 25, unit: 'm', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.MIN_WATER_AREA_KM2', min: 0, max: 5, step: 0.05, unit: 'km²', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.RAMP_MAX_HEIGHT_M', min: 0, max: 30, step: 0.5, unit: 'm', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.TURN_AT_M', min: 0, max: 300, step: 5, unit: 'm', affects: 'live' },
+  { group: 'ferries', path: 'FERRY.TURN_S', min: 0, max: 300, step: 5, unit: 's', affects: 'network' },
+  { group: 'ferries', path: 'FERRY.TERMINAL_SHORE_M', min: 10, max: 200, step: 5, unit: 'm', affects: 'live' },
 
   { group: 'intercity', path: 'INTERCITY.INTERVAL_SIM_S', min: 300, max: 14400, step: 300, scale: 1 / 60, unit: 'min', affects: 'live' },
   { group: 'intercity', path: 'INTERCITY.PASSENGERS_PER_CALL', min: 0, max: 1000, step: 10, affects: 'live' },

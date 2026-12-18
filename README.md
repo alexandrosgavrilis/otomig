@@ -2,9 +2,9 @@
 
 A transit sandbox with Mini Metro's look and drawing feel and Cities: Skylines' public-transport management, set on a real 15×15 km piece of the world from OpenStreetMap.
 
-You draw bus, tram, metro and train lines. Passengers appear where people live and want to go. Money comes from tickets, coverage subsidies and advertising. There is no win condition — a good network settles into balance. Some places can only ever support a bus line or two, and that is fine.
+You draw bus, tram, metro, train and ferry lines. Passengers appear where people live and want to go. Money comes from tickets, coverage subsidies and advertising. There is no win condition — a good network settles into balance. Some places can only ever support a bus line or two, and that is fine.
 
-**Status:** every phase of the build plan is in (0–6 of 7, the seventh being polish) — region import, base map, the bus core loop (lines, passengers, transfers, money, save/load), trams with on-street track and off-road dragged segments, metro and train on track built through waypoints, the full economy (loans, the fare slider, a finance panel that adds up), and existing railways as free, ready-made track with intercity service. Wherever track leaves the street, the terrain decides where it tunnels and bridges, and a height-profile strip shows why while you draw. The import is verified against live OpenStreetMap data: a 5 km slice of central Athens imports in about 20 seconds and two Overpass requests. Next is play-testing — see [HANDOFF.md](HANDOFF.md).
+**Status:** every phase of the build plan is in (0–6 of 7, the seventh being polish) — region import, base map, the bus core loop (lines, passengers, transfers, money, save/load), trams with on-street track and off-road dragged segments, metro and train on track built through waypoints, the full economy (loans, the fare slider, a finance panel that adds up), and existing railways as free, ready-made track with intercity service. Ferries, the fifth mode, sail routes the game finds over the water between ramps the player puts on low roads at the shore. Wherever track leaves the street, the terrain decides where it tunnels and bridges, and a height-profile strip shows why while you draw. The import is verified against live OpenStreetMap data: a 5 km slice of central Athens imports in about 20 seconds and two Overpass requests. Next is play-testing — see [HANDOFF.md](HANDOFF.md).
 
 ## Running it
 
@@ -17,7 +17,7 @@ npm start          # node tools/serve.js 8000 — a no-cache server, so updates 
 
 Click **Use the test region** for a synthetic region that needs no network at all, or search a real place and import it. Regions default to 6 × 6 km; the slider reaches 15 km. A dense 5 km import takes about 20 seconds and two Overpass requests, a 10 km one about two minutes; rural areas are much faster. Overpass's own query time dominates and is variable, so an occasional retry in the progress text is normal.
 
-**On screen:** a dot is one person in a town; in a big city it grows so that no more than about 200 are drawn, and the legend in the bottom-left corner says what a dot is worth. The **Flows** toggle draws where people on your network want to go, one arc per pair of stops. Buses running less often than every 10 minutes keep a timetable, and their passengers wait for them. Bus and tram lines work as in Cities: Skylines: a stop stands on the side of the road you click and serves traffic going that way, and every line heads back to its first stop — so a line up a road and back down it is its stops up one side, then down the other. Clicking the first stop again finishes the line; select a line with *Line / Stops* and click beside it to insert a stop. Buses and trams obey one-way streets (marked with black arrows), never turn round in the middle of a road, and skip stops nobody needs.
+**On screen:** a dot is one person in a town; in a big city it grows so that no more than about 200 are drawn, and the legend in the bottom-left corner says what a dot is worth. The **Flows** toggle draws where people on your network want to go, one arc per pair of stops. Buses running less often than every 10 minutes keep a timetable, and their passengers wait for them. Bus and tram lines work as in Cities: Skylines: a stop stands on the side of the road you click and serves traffic going that way, and every line heads back to its first stop — so a line up a road and back down it is its stops up one side, then down the other. Clicking the first stop again finishes the line; select a line with *Line / Stops* and click beside it to insert a stop. Buses and trams obey one-way streets (marked with black arrows), never turn round in the middle of a road, and skip stops nobody needs. A ferry terminal is a ramp: click a road that comes down near the water, and the game refuses it, in words, where the road is too high, the water too far, or the water too narrow for a ferry; click a second terminal and it finds the way across, at least 100 m from land, piers and breakwaters except as a boat comes in to its own ramp. Ferry lines are dashed, run out and back, and close into a loop like rail. A small place with an island gets its first ferry line to the island free — the Ferry button says FREE while it is to be had.
 
 **Saving:** *Save* keeps a save for each region in the browser, with an autosave every in-game month, and the start screen offers them under *Continue*. *Save to file* writes one compressed file holding the whole game — network, money and the map itself — which opens on any browser or device with *Open save file*, nothing to import.
 
@@ -26,8 +26,8 @@ Click **Use the test region** for a synthetic region that needs no network at al
 Serve it over `http://` — don't open `index.html` as a `file://` URL. ES modules, the import worker and the OSM services all need a real origin.
 
 ```bash
-npm test               # 753 logic assertions, plain Node, no framework, no dependencies
-npm run test:browser   # 178 assertions driving real Chromium (needs: npm install)
+npm test               # 963 logic assertions, plain Node, no framework, no dependencies
+npm run test:browser   # 241 assertions driving real Chromium (needs: npm install)
 npm run test:live      # 25 assertions against a REAL import — hits live OSM services
 npm run fixture        # regenerate fixtures/test-region.json
 ```
@@ -64,11 +64,14 @@ Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on 
 
 The game follows the OSMF usage policies for [tiles](https://operations.osmfoundation.org/policies/tiles/) and [Nominatim](https://operations.osmfoundation.org/policies/nominatim/): visible attribution, place search on Enter only (never autocomplete, which the policy forbids), one reverse lookup per import to name the region after its town and district, at most one request per second, results cached, and no tile prefetching or bulk download.
 
+**When overpass-api.de is busy**, the import asks the other keyless public Overpass servers in turn — VK Maps, Private.coffee, and dresel.systems' continent servers where they cover the region — and keeps using whichever answers (HANDOFF.md §48).
+
 **Before hosting this publicly** — on GitHub Pages or anywhere else — note that Overpass asks regularly-running applications to stay under about 100 queries and 10 MB a day. A dense 6 km import transfers about 7 MB and a 15 km one about 34 MB, so a single large import can reach that on its own. One person importing a few regions is well inside casual use (10,000 queries and 1 GB a day); a public deployment where strangers import regions is not, and would need its own Overpass instance.
 
 ## Documents
 
 - [HANDOFF.md](HANDOFF.md) — current phase, what works, known gaps, next steps. Read first.
+- [HANDOFF_ferries.md](HANDOFF_ferries.md) — ferries: the brief, Alex's decisions, and what was built and measured (§8).
 - [RESEARCH_TILES.md](RESEARCH_TILES.md) — Phase R: whether to move buildings and POIs to vector tiles. Answer: no — the payload figure that motivated it was decoded JSON, not transfer. Measured provider terms, schema contents, alignment and costs, with rerunnable probes in `tools/`.
 - [HANDOFF_maptileresearch.md](HANDOFF_maptileresearch.md) — the Phase R brief, answered. Kept for its question numbering.
 - [RESEARCH.md](RESEARCH.md) — Phase 0: what to borrow from Mini Metro and Cities: Skylines, every cost and speed figure checked against public sources, the endpoint policies, and the four disputed figures (since resolved).

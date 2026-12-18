@@ -24,8 +24,10 @@ export const REGION = {
    *   1  Phases 1–6
    *   2  Oct 16 2026: narrow-gauge rail, one-way streets, buildings far from
    *      roads make no demand, the sea from OSM's coastline
+   *   3  Dec 18 2026, ferries: piers and breakwaters, river areas, and water
+   *      mapped as multipolygons (big lakes and rivers), with their islands
    */
-  IMPORT_VERSION: 2,
+  IMPORT_VERSION: 3,
 
   /** Region square side length, km. The new-game slider range. [spec] */
   SIZE_KM_MIN: 5,
@@ -74,7 +76,35 @@ export const REGION = {
    * ideal of 5.
    */
   OVERPASS_HEAVY_RETRY_MAX: 1,
-  OVERPASS_ENDPOINT: 'https://overpass-api.de/api/interpreter',
+  /**
+   * Every keyless public Overpass server the import may ask, in order — the
+   * main one first, then the others when it is busy or down (Alex, Dec 18
+   * 2026, after a day of overpass-api.de answering 502). From the OSM wiki's
+   * list of public instances; each was checked to answer a browser (CORS)
+   * that day. Whichever last answered is asked first next time.
+   *
+   * `covers` limits a server holding only part of the world to regions that
+   * lie wholly inside one of its boxes, [west, south, east, north]. The
+   * dresel.systems servers hold Geofabrik's continent extracts, updated
+   * nightly; the boxes are drawn well inside each continent's edges, so a
+   * region near a border simply does not use them.
+   */
+  OVERPASS_ENDPOINTS: [
+    { url: 'https://overpass-api.de/api/interpreter' },
+    { url: 'https://lz4.overpass-api.de/api/interpreter' },
+    { url: 'https://z.overpass-api.de/api/interpreter' },
+    { url: 'https://maps.vk.com/osm/tools/overpass/api/interpreter' },
+    { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter' },
+    { url: 'https://overpass.private.coffee/api/interpreter' },
+    {
+      url: 'https://ovp.dresel.systems/api/interpreter',
+      // Europe: the north and west; Greece, Crete and western Turkey; southern
+      // Spain; Sicily and Calabria. Clear of Russia and of North Africa.
+      covers: [[-11, 38, 26, 71], [19, 34.7, 30, 42], [-10, 36, -1, 38], [12, 36, 19, 38]],
+    },
+    { url: 'https://ovp.dresel.systems/api-na/interpreter', covers: [[-170, 27.5, -66, 84]] },
+    { url: 'https://ovp.dresel.systems/api-oc/interpreter', covers: [[112, -48, 180, -12]] },
+  ],
   /**
    * Abort a chunk that never answers. `fetch` has no timeout of its own, so a
    * silently-dropped connection would hang the import forever behind a frozen
@@ -331,7 +361,7 @@ export const DEMAND = {
   TRIPS_PER_RESIDENT: 0.4,
 
   /** Walking catchment radius by mode, m. [spec] */
-  CATCHMENT_M: { bus: 400, tram: 400, metro: 600, train: 600 },
+  CATCHMENT_M: { bus: 400, tram: 400, metro: 600, train: 600, ferry: 800 },
 
   /** Distance decay f(d) = e^(−d / DECAY_KM), zeroed below WALK_FLOOR_M. [spec] */
   DECAY_KM: 3,
@@ -431,27 +461,41 @@ export const CLOCK = {
 // ─── Vehicles ─────────────────────────────────────────────────────────────────
 
 /**
- * Capacities are ~55–65% of real crush capacity across all four modes — a
- * comfortable load, applied consistently. Speeds are CRUISE speeds between
+ * The modes a player can build, in toolbar and keyboard order (1–5), and any
+ * planned but not built yet. A planned mode shows as a disabled button, the
+ * way each mode did before its phase shipped: a dead button that names the
+ * plan tells the player more than a missing one. None is planned now.
+ */
+export const PLAYABLE_MODES = ['bus', 'tram', 'metro', 'train', 'ferry'];
+export const PLANNED_MODES = [];
+
+/**
+ * What kind of way a mode runs on — one question each, so nothing asks
+ * `mode === 'metro' || mode === 'train'` on its own. Bus and tram run on
+ * roads, metro and train on track, ferries over water.
+ */
+export const isRoad = (mode) => mode === 'bus' || mode === 'tram';
+export const isRail = (mode) => mode === 'metro' || mode === 'train';
+export const isWater = (mode) => mode === 'ferry';
+
+/**
+ * Capacities are ~55–65% of real crush capacity across the four land modes —
+ * a comfortable load, applied consistently. Speeds are CRUISE speeds between
  * stops; dwell is modelled separately, so effective door-to-door speed works
  * out at 18.5 / 22.5 / 40 / 57.6 km/h, which matches real commercial speeds.
  * Verified in Phase 0 — see RESEARCH.md §3. [spec]
+ *
+ * The ferry is the *Meganisi II* (Lefkada–Meganisi): 300 passengers, its
+ * own figure; 13 knots, Alex's choice for play (it averages 9.1 door to
+ * door); three minutes at the ramp. Its 60 cars are not modelled — the game
+ * has no cars. RESEARCH.md, Ferries.
  */
-/**
- * The modes a player can build, in toolbar and keyboard order (1–4), and the
- * ones planned but not built yet. A planned mode shows as a disabled button,
- * the way each mode did before its phase shipped: a dead button that names
- * the plan tells the player more than a missing one. Making ferries playable
- * starts by moving 'ferry' from one list to the other — see FERRY below.
- */
-export const PLAYABLE_MODES = ['bus', 'tram', 'metro', 'train'];
-export const PLANNED_MODES = ['ferry'];
-
 export const MODES = {
   bus:   { capacity: 50,  cruiseKmh: 25, dwellS: 20 },
   tram:  { capacity: 200, cruiseKmh: 30, dwellS: 20 },
   metro: { capacity: 900, cruiseKmh: 60, dwellS: 30 },
   train: { capacity: 500, cruiseKmh: 90, dwellS: 45 },
+  ferry: { capacity: 300, cruiseKmh: 24, dwellS: 180 },
 };
 
 export const VEHICLES = {
@@ -646,18 +690,27 @@ export const COSTS = {
     train: { atGrade: 15e6, tunnel: 120e6, bridge: 40e6 },
   },
 
-  /** Stop or station, by mode and structure. */
+  /**
+   * Stop or station, by mode and structure. A ferry terminal is a ramp, a
+   * concrete slipway where a road meets the water: Agia Roumeli's cost
+   * €0.82–1.07M (RESEARCH.md, Ferries).
+   */
   STOP: {
     bus: 20e3,
     tram: 0.5e6,
     metro: { underground: 50e6, atGrade: 5e6, elevated: 15e6 },
     train: { atGrade: 5e6, tunnel: 15e6, elevated: 15e6 },
+    ferry: 1e6,
   },
 
-  VEHICLE: { bus: 400e3, tram: 4.5e6, metro: 10e6, train: 10e6 },
+  /** A small car ferry: Jadrolinija's newest of the kind were €12–13M. [research] */
+  VEHICLE: { bus: 400e3, tram: 4.5e6, metro: 10e6, train: 10e6, ferry: 12e6 },
 
-  /** Running cost per vehicle per year. */
-  RUNNING_PER_VEHICLE_YEAR: { bus: 250e3, tram: 600e3, metro: 2e6, train: 2.5e6 },
+  /**
+   * Running cost per vehicle per year. The ferry's is an estimate: no figure
+   * exists for a boat this small (RESEARCH.md, Ferries).
+   */
+  RUNNING_PER_VEHICLE_YEAR: { bus: 250e3, tram: 600e3, metro: 2e6, train: 2.5e6, ferry: 1.5e6 },
 
   /** Maintenance: this fraction of construction cost per year. [spec] */
   MAINTENANCE_RATE: 0.015,
@@ -674,6 +727,11 @@ export const COSTS = {
 export const INCOME = {
   /** Flat fare per trip. Transfers are free. [spec] */
   FARE: 1.5,
+  /**
+   * What a trip that crosses by ferry pays instead: the *Meganisi II*'s
+   * passenger fare (Alex, Dec 18 2026). Still one fare a trip, transfers free.
+   */
+  FERRY_FARE: 1.7,
   /** Global ticket-price slider range. Demand scales by multiplier^-0.3. [spec] */
   FARE_MULTIPLIER_MIN: 0.5,
   FARE_MULTIPLIER_MAX: 2.0,
@@ -793,31 +851,71 @@ export const ROUTING = {
   TIMETABLE_HEADWAY_S: 600,
 };
 
-// ─── Ferries (planned, not built) ─────────────────────────────────────────────
+// ─── Ferries ──────────────────────────────────────────────────────────────────
 
 /**
- * Groundwork only: nothing reads these yet, and ferry is deliberately NOT in
- * MODES, so no loop over the playable modes meets a half-built one. The plan
- * is in HANDOFF.md §17. The spec names ferries as "the most natural fifth
- * mode", for islands and the lifeline-subsidy idea.
+ * Where a ferry may go, and where its terminals may stand (HANDOFF_ferries.md
+ * §5.2–5.3; Alex, Dec 18 2026). The vessel itself is in MODES, its prices in
+ * COSTS.
  *
- * Every figure here is a PLACEHOLDER, unsourced — a small passenger ferry of
- * the kind that crosses the Poros strait — to be checked when ferries are
- * built, as Phase 0 checked the other four modes.
+ * A terminal is a ramp on a road that comes down close enough to the sea.
+ * A route is found by the game between the terminals clicked, over water
+ * only, keeping MIN_CLEARANCE_M from anything that is not a terminal — land,
+ * and piers and breakwaters too. Near the two terminals of a hop the
+ * clearance falls linearly to nothing at the quay over APPROACH_M, so a boat
+ * can come in to its own ramp and nowhere else close to land.
+ *
+ * Clearance is the one rule for the sea, rivers and lakes alike: 100 m from
+ * each bank means a channel must be about 200 m wide, which closes many
+ * rivers — that is the setting doing its job. On the tuning panel.
  */
 export const FERRY = {
-  capacity: 250,
-  /** About 15 knots. */
-  cruiseKmh: 28,
-  /** Boarding and mooring take minutes, not seconds. */
-  dwellS: 180,
-  vehicleCost: 6e6,
-  runningPerYear: 1.2e6,
-  terminalCost: 2e6,
-  /** People walk further to a ferry than to a bus stop. */
-  catchmentM: 800,
-  /** A terminal must stand this close to water, and to a road. */
-  terminalShoreM: 60,
+  /** How far the water a boat sails through keeps from land, m. */
+  MIN_CLEARANCE_M: 100,
+  /** Within this distance of a terminal the clearance needed falls to nothing, m. */
+  APPROACH_M: 500,
+  /**
+   * Wide water must also be big as a whole: a stretch of it whose wide part
+   * reaches this area, or the edge of the region (the open sea, a river
+   * flowing on), km². A wide pond is not a ferry route.
+   */
+  MIN_WATER_AREA_KM2: 0.5,
+  /**
+   * A region this small, year-round, gets one ferry line free: the first
+   * that links road networks no road joins — an island and the mainland —
+   * has its ramps and first boat for nothing; running it is still paid
+   * (Alex, Dec 18 2026). Below 30,000 people, Normal's €500 a resident
+   * cannot buy a €14M ferry line, so without it a small island never could.
+   */
+  FREE_LINE_MAX_RESIDENTS: 30000,
+  /** The highest a road may stand where a ramp goes down from it, m. */
+  RAMP_MAX_HEIGHT_M: 5,
+  /** How far from the water the road may be, m: the length of the ramp. */
+  TERMINAL_SHORE_M: 60,
+  /** A click this close to a road can put a terminal on it, m. */
+  ROAD_SNAP_M: 80,
+  /** A click this close to an existing terminal uses it, m. */
+  TERMINAL_REUSE_M: 50,
+  /**
+   * The water raster's cell, m: the building occupancy grid's, and the
+   * game's finest. A 15 km region is 2.25 M cells, built once on first use.
+   */
+  WATER_CELL_M: 10,
+  /** A pier or breakwater mapped as a line is drawn this wide, m. */
+  PIER_WIDTH_M: 10,
+  /**
+   * Leaving a ramp, a ferry backs away still facing it, and this far out
+   * from the quay stops to turn round about its middle, taking this long,
+   * before sailing on bow first (Alex, Dec 18 2026). m and sim seconds.
+   */
+  TURN_AT_M: 30,
+  TURN_S: 60,
+  /**
+   * Boats keep mid-channel: a step costs up to this much more, as a share
+   * of its length, the nearer it is to the bank, until it has twice the
+   * clearance it needs.
+   */
+  BANK_COST: 1,
 };
 
 // ─── Existing OSM rail (Phase 6) ──────────────────────────────────────────────
@@ -1013,8 +1111,8 @@ export const RENDER = {
   /** Overground metro brightens this far toward white — the inverse. [spec] */
   METRO_SURFACE_LIGHTEN: 0.4,
 
-  /** Stop radius by mode, px. Metro and train stations are larger. [spec] */
-  STOP_RADIUS_PX: { bus: 4, tram: 5, metro: 7, train: 7 },
+  /** Stop radius by mode, px. Metro and train stations, and ferry terminals, are larger. [spec] */
+  STOP_RADIUS_PX: { bus: 4, tram: 5, metro: 7, train: 7, ferry: 7 },
   /** Minimum on-screen vehicle length, px. [spec] */
   VEHICLE_MIN_PX: 8,
 

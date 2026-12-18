@@ -3,7 +3,7 @@
 Read this first in every session. Update it last.
 
 **State:** Phases 0–4, R, Q, **5 and 6** complete — every phase of the build plan is in. Phase 5: loans, the fare slider and a full finance panel (§11). Phase 6: existing OSM railways are free, ready-made train track, and stations on them can switch on intercity service (§14). There is also a **play-testing panel on the ` key** that tunes passenger behaviour and money live (§15). Every acceptance criterion is asserted in code; the economic half of "Hard on a small island" is measured on a real island, and holds since timetables (§15, §16).
-**Latest:** Dec 18, 2026 — **ferries are next: the brief is [HANDOFF_ferries.md](HANDOFF_ferries.md)** (research, the vehicle from Alex's drawing, what to build, open questions, the menu's sea corner). A red bin beside each save (§46). Dec 17 — a nineteenth track, *Call Me To Reality* (§45, end); the music falls back within seconds, not at the song's end, and fades between songs (§45); the stops a stop's people go to are links to them (§44). Dec 16 — trams, metros and trains drawn as cars that bend round corners (§43); loan repayments seen all month, in red (§42); dark mode, in the colours Brave's forced dark found (§41); a soft green, gold or red frame round the map for how the network earns (§40); money at a glance: ▲/▼ tickers and a coloured balance, and the music's money rule back to last month, Creative included (§40); the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
+**Latest:** Dec 18, 2026 (evening) — **ferries are built, the fifth mode** (§47; the whole story in [HANDOFF_ferries.md](HANDOFF_ferries.md) §8): terminals that are ramps on low roads at the water, routes the game finds over water 100 m clear of land, piers and breakwaters, a dashed line, Alex's boat, a €1.70 fare, the coverage subsidy only for lifelines between road networks, the menu's sea corner, and islands no longer painted as sea. A small region with an island gets **one free ferry line** (§47), Alex's answer to a ferry line costing €14M. **Imports fall back to other public Overpass servers** when overpass-api.de is busy (§48). Earlier Dec 18 — the ferry brief; a red bin beside each save (§46). Dec 17 — a nineteenth track, *Call Me To Reality* (§45, end); the music falls back within seconds, not at the song's end, and fades between songs (§45); the stops a stop's people go to are links to them (§44). Dec 16 — trams, metros and trains drawn as cars that bend round corners (§43); loan repayments seen all month, in red (§42); dark mode, in the colours Brave's forced dark found (§41); a soft green, gold or red frame round the map for how the network earns (§40); money at a glance: ▲/▼ tickers and a coloured balance, and the music's money rule back to last month, Creative included (§40); the music waits for time to run, and one line never earns the instruments (§37, later); regions named after their town and district (§39); a pause screen (§38); and after Alex's first listen on Lefkas, the full tracks take more gameplay: a higher share, two-thirds of residents covered, a month in the green and enough kinds of transport (§37). Dec 15 — the in-game soundtrack, in three tiers that follow the share of the region's trips the network serves, hosted in its own repository on GitHub Pages (§36). Before it, Oct 18: the main menu and its music (§35). Oct 17, 2026 (evening) — bus and tram lines rebuilt to work exactly as in Cities: Skylines, and the double/single stop machinery removed (§30); then two passenger fixes: trips may start across the road, and big dots no longer throttle a new network (§31). Oct 18: tracks join where they cross, trams refuse streets over 10%, refusals are red, and the top bar shows the difficulty (§32).
 **Last session:** Oct 16, 2026 (evening and night) — Phase 5, Phase 6 with intercity, the tuning panel, a fix for panel buttons that could lose clicks (§11), a balance measurement on Poros (§15), then Alex's decisions on what a dot means: capacity in people, a dot sized to cap what is drawn, a legend, timetables, a Flows layer, and groundwork for ferries (§16, §17).
 **Before that:** Oct 15–16, 2026 — Phase 4 (rail), a real-data trial at Kiato (§10), lines sharing stops (§12), buildings filled in from Overture, population set by the seasonal profile, and a transfer penalty on every change of vehicle (§13).
 **Earlier still:** Oct 10, 2026 — Phase 0 (research), Phase 1 (region and map), Phase 2 (buses and passengers), Phase R (data architecture), first live import, Phase Q (query restructure), Phase 3 (trams).
@@ -90,8 +90,8 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 861 logic assertions, plain Node, no dependencies
-npm run test:browser                # 233 assertions in real Chromium via Playwright
+npm test                            # 963 logic assertions, plain Node, no dependencies
+npm run test:browser                # 241 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
 npm run test:live -- --km 5         # ...at a given size (default 5, the slider minimum)
@@ -363,8 +363,8 @@ The fixture is a 6×6 km synthetic coast: a bay in the south-west, a lake, a riv
 - **A drag always wins over a click near a line.** Pressing within 10 px of a bus or tram segment starts a drag. A press that never moves falls through to a click, which is how Edit stops selects a line — but a hand that wobbles a pixel drags instead.
 - **Edit stops** selects stops, lines and track, and since Oct 17 drags a stop to move it (§18). Clicking a segment to insert a stop is still unwired; `Network.insertStop` exists and is tested.
 - **A cost preview follows the cursor only while dragging a segment**, not while placing stops. The drag is the gesture that can spend tens of millions without placing anything, so it was the one that needed it most; stop placement still gives no running total.
-- **Water from multipolygon relations is not imported.** Only `way[natural=water]`. Big lakes and most coastal water in OSM are relations, so a region with one will be missing it. The sea mask comes from elevation and is unaffected.
-- **A land island inside a sea area is painted as sea** — the tracer returns it as its own ring, not a hole. Rare; fix is ring-containment tests.
+- ~~**Water from multipolygon relations is not imported.**~~ Imported since Dec 18 2026 (ferries, §47), with river areas and their islands. Not yet tried on a region with a big river.
+- ~~**A land island inside a sea area is painted as sea.**~~ Fixed Dec 18 2026 (§47): the traced rings are sorted by nesting.
 - ~~**Save slots are one slot** in the UI.~~ One save and one autosave per region, and save files that carry the map (§20).
 - **`revalidateDots` releases passengers aboard a deleted line** at the next stop rather than somewhere sensible.
 - **Nominatim's `population` extratag is often absent**, and the new-game screen has no "type the population" field, which the spec allows for.
@@ -853,6 +853,8 @@ For the record, since Alex asked: every game in the genre has two tiers of time.
 ---
 
 ## 17. Ferries — groundwork only
+
+*Built since, Dec 18 2026: §47 and [HANDOFF_ferries.md](HANDOFF_ferries.md) §8. Kept for the record.*
 
 Alex: "pave the way for ferries in a very basic way, but don't add anything major." Done:
 
@@ -1397,3 +1399,32 @@ Alex added *Call Me To Reality* by ItsMiguel09 to `full/` — CC BY-ND 3.0, chec
 ## 46. Deleting saves — Dec 18 2026
 
 Alex asked for a way to clear autosaves: **every save in the main menu's Load list now has a small red bin** — manual saves as well, since only autosaves would be odd. A first click arms it (filled red, "Click again to delete it"), a second deletes the save and the list redraws; the click never reaches the save, so it never loads it. Only the save goes (`deleteSaveSlot` → `deleteSave` in [data/cache.js](data/cache.js)): its region stays cached, so the place still opens without importing it again. Test: 1 browser (arms, deletes, one fewer, nothing loaded).
+
+## 47. Ferries, the fifth mode — Dec 18 2026
+
+Built from [HANDOFF_ferries.md](HANDOFF_ferries.md), whose **§8** is the full record: figures and their sources, how terminals and routing work, what was measured on a real Lefkada import, tests and known gaps. In brief:
+
+- **Alex's answers this session:** the boat in shades of its line's colour (Q2); **13 knots** (Q8); out and back, closable into a loop (Q9); a **€1.70** fare, and the coverage subsidy **only for a ferry linking different road networks** — an island and the mainland — not one a road already parallels (Q10, read as the lifeline rule; the brief says where to flip it if that reading is wrong). Cars ignored, no chevron, nothing beyond the region, nothing seasonal (defaults).
+- **Researched** ([RESEARCH.md](RESEARCH.md), *Ferries*): a boat €12M, a ramp €1M, running €1.5M a year (an estimate).
+- **New:** [build/water-routing.js](build/water-routing.js) — water on a 10 m grid, clearance by distance transform, terminals, A* routes with approach corridors. [fixtures/ferry-region.js](fixtures/ferry-region.js) — a synthetic island for the tests. [tests/ferries.js](tests/ferries.js).
+- **Mode helpers** `isRoad`, `isRail`, `isWater` in [config.js](config.js) replace the scattered `mode === 'metro' || mode === 'train'`.
+- **Import version 3** (cached regions re-fetch once): piers, breakwaters, groynes, river areas, water relations.
+- **The base map:** piers and breakwaters drawn as land; an island in an elevation-traced sea is a hole in it (it used to be painted as sea, §8).
+- **The main menu:** the sea corner of §35's sketch, with a ferry coming and going.
+
+**One free ferry line.** A ferry line is €14M (two ramps and a boat), beyond a small island's capital on Normal and Hard. Alex's rule: a region of at most 30,000 year-round residents (`FERRY.FREE_LINE_MAX_RESIDENTS`, on the ` panel) with separate road networks gets **its first ferry line linking two of them free** — ramps and first boat; running it is still paid, and nothing free is refunded. A FREE tag on the Ferry button while it is to be had. HANDOFF_ferries.md §8 has the details. Alex also approved the stricter ramp-height reading.
+
+## 48. Imports ask every public Overpass server — Dec 18 2026
+
+Alex: overpass-api.de had been "pretty unavailable" all day — HTTP 502, *all query workers are busy* — and a 502 failed an import at once. **`fetchChunk` now asks each keyless public server in turn** (`REGION.OVERPASS_ENDPOINTS`, from the OSM wiki's list): overpass-api.de and its lz4 and z front ends, VK Maps (maps.vk.com, and its older maps.mail.ru address), Private.coffee (formerly kumi.systems), and dresel.systems' continent servers where a region lies wholly inside their coverage (boxes in config: Europe including Greece and Crete, North America, Oceania). Keyed servers (overpass.ch, Geofabrik, NextGIS and others) are left out: the repository is public and has no keys, a property worth keeping (§1).
+
+- **Busy, down or garbled → the next server at once**: 5xx except 504, a dropped connection, a 200 that is not Overpass JSON (Private.coffee was answering an HTML error page that day). Only when every server has failed does the import wait and go round again, with the backoff it always had.
+- **The server that answered is asked first** for the rest of the import (`overpassServers`, `lastGood`), so building chunks do not knock on a dead door each time.
+- **Too heavy is still too heavy**: a 504, our own time-out, or a 200 with a `remark` counts against the small budget across all servers, then the box is split as before. A total outage is worded so it is **not** split — four quarters asked of dead servers only fail four times as often — and the old split on "unreachable" is gone for the same reason.
+- **A query every server refuses (400)** fails at once.
+- **Checked the same day**, one tiny query each, as a browser sends it: all answer with CORS; overpass-api.de and z 502, lz4 answering in 31 s, VK in 11 s, maps.mail.ru 504, Private.coffee broken, dresel Europe in 0.4 s. Then a real 6 km Lefkada import through the game with no override: 87 s, passing over the busy servers by itself.
+- `tools/import-region.js`'s `OVERPASS_MIRROR` still works, and is rarely needed now.
+
+**Worth Alex's thought:** the FOSSGIS policy for overpass-api.de says the server is "for use by the OSM community only" and that apps which only consume OSM data are "strongly discouraged"; VK and Private.coffee both say any project may use them (Private.coffee asks for notice before large-scale use). The order still puts overpass-api.de first, as before; putting VK or Private.coffee first is a one-line change.
+
+Tests: 11 logic — the servers per region (Greece, Moscow, Tunis, Ohio), a 502 passed over and the answering server remembered, an HTML page passed over, a total outage reported in words without splitting, a 400 failing at once; the 429 and 504 tests restated per server. `test:live` counts requests to every server in the list.

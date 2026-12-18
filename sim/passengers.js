@@ -14,7 +14,7 @@
  * near-misses and the game feels unfair rather than demanding.
  */
 
-import { PATIENCE, DIFFICULTY, ROUTING, VEHICLES } from '../config.js';
+import { PATIENCE, DIFFICULTY, ROUTING, VEHICLES, isWater } from '../config.js';
 import { secondsToStop, holdForSpacing } from './vehicles.js';
 
 let nextDotId = 1;
@@ -38,6 +38,8 @@ export class Dot {
     this.bornAt = simNow;
     /** True once the first fare has been charged. */
     this.ticketPaid = false;
+    /** True once the trip has paid the ferry's dearer fare, on its first ferry. */
+    this.ferryFarePaid = false;
     /** The stop it is standing at, or null while aboard. */
     this.atStopId = fromId;
   }
@@ -53,11 +55,12 @@ export class Dot {
  *
  * @param {object} game
  * @param {number} simSeconds
- * @returns {{arrived:number, boarded:number, gaveUp:number, firstBoardings:number}}
+ * @returns {{arrived:number, boarded:number, gaveUp:number, firstBoardings:number,
+ *            ferryBoardings:number}}
  */
 export function stepPassengers(game, simSeconds) {
   const { network, clock, demand } = game;
-  const stats = { arrived: 0, boarded: 0, gaveUp: 0, firstBoardings: 0, transferred: 0 };
+  const stats = { arrived: 0, boarded: 0, gaveUp: 0, firstBoardings: 0, ferryBoardings: 0, transferred: 0 };
   const simNow = clock.simSeconds;
 
   for (const line of network.lines.values()) {
@@ -145,6 +148,12 @@ function boardHere(game, line, vehicle, stop, stats) {
     if (!dot.ticketPaid) {
       dot.ticketPaid = true;
       stats.firstBoardings++;
+    }
+    // A trip that crosses by ferry pays the ferry's fare instead: the
+    // difference, once, on its first ferry, wherever in the trip that is.
+    if (isWater(line.mode) && !dot.ferryFarePaid) {
+      dot.ferryFarePaid = true;
+      stats.ferryBoardings++;
     }
     line.ridersToday++;
   }

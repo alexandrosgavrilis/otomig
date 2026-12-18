@@ -16,14 +16,15 @@
  * projection and the device-pixel scaling are right. Phase 2 fills it in.
  */
 
-import { COLORS, RENDER, BUILD, DEMAND } from '../config.js';
+import { COLORS, RENDER, BUILD, DEMAND, isRoad, isWater } from '../config.js';
 import { STRINGS } from '../ui/strings.js';
 import { formatMoney } from '../sim/economy.js';
 import { patienceFor } from '../sim/passengers.js';
 import { poseAlongRoute } from '../sim/vehicles.js';
+import { segmentFor, rampsOf, turnOf } from '../sim/routing.js';
 import { Network } from '../model/network.js';
 import {
-  strokePath, drawLinePattern, drawVehicle, drawStop, drawInterchangeLink,
+  strokePath, strokeDashedPath, drawLinePattern, drawVehicle, drawStop, drawInterchangeLink,
   drawTrackStructure, drawDragPreview, drawBareTrack, drawLevelCrossing,
   drawTrackPreview, drawWaypoint, drawIntercityMark, drawStopGhost, drawDirectionArrows,
   drawWaiting, drawWaitRing, offsetPolyline, shade,
@@ -122,7 +123,7 @@ export function regionBoundaryPainter(bbox) {
 
 /** Which side of the road traffic keeps to: +1 right, as `offsetPolyline` counts it. */
 const SIDE = BUILD.RIGHT_HAND_TRAFFIC ? 1 : -1;
-const isRoadMode = (mode) => mode === 'bus' || mode === 'tram';
+const isRoadMode = isRoad;
 const zoomScaleOf = (overlay) => Math.min(2, Math.max(0.6, overlay.map.getZoom() / 14));
 
 /**
@@ -133,7 +134,7 @@ const zoomScaleOf = (overlay) => Math.min(2, Math.max(0.6, overlay.map.getZoom()
  * right-hand traffic — so where it runs both ways along a street its two
  * directions sit side by side, two one-way streets as in Cities: Skylines,
  * with chevrons pointing the way each runs. Metro and train are drawn on
- * the track.
+ * the track, and a ferry dashed over the water.
  *
  * Segments between the same pair of stops come out of the router as the same
  * node path, so a signature built from the path's endpoints and length is
@@ -174,6 +175,11 @@ export function linesPainter(game) {
 
     const arrows = overlay.map.getZoom() >= RENDER.LINE_ARROW_MIN_ZOOM;
     const drawPiece = ({ line, segment, drawn }) => {
+      if (isWater(line.mode)) {
+        // A ferry: dashes, as on a map of sea routes.
+        strokeDashedPath(ctx, drawn, line.color, width);
+        return;
+      }
       if (segment.offRoad || segment.onTrack) {
         // Dedicated track: draw it by structure so the tunnels and bridges
         // the terrain forced on the player are visible without a legend.
@@ -475,6 +481,11 @@ export function vehiclesPainter(game) {
         if (!vehicle.lon && !vehicle.lat) continue;
         const [x, y] = overlay.project(vehicle.lon, vehicle.lat);
         if (x < -80 || y < -80 || x > overlay.width + 80 || y > overlay.height + 80) continue;
+        if (isWater(line.mode)) {
+          drawVehicle(ctx, ferryPose(overlay, vehicle, line, frame, metresPerPixel, zoomScale),
+            line.mode, line.color, vehicle.load, zoomScale);
+          continue;
+        }
         // A bus or tram drives on its line, on its side of the road.
         const poseAt = (ahead) => {
           const pose = poseAlongRoute(vehicle, line, frame, ahead * metresPerPixel)
@@ -486,6 +497,41 @@ export function vehiclesPainter(game) {
       }
     }
   };
+}
+
+/**
+ * Where a ferry is drawn, and which way it faces (Alex, Dec 18 2026): a
+ * rigid boat with its bow at the quay while it stands at a terminal — never
+ * up the ramp on the road — backing off still facing the ramp, turning round
+ * about its middle once its bow is FERRY.TURN_AT_M off, sailing on bow first,
+ * and arriving bow to the next quay. The boat is drawn far longer than its
+ * metres, so it is drawn half its length further out at the start of a hop
+ * and half its length short at the end, easing between.
+ * @param {number} [scale] the vehicle scale it is drawn at, for its length
+ * @returns {(ahead:number) => [number, number]} for drawVehicle
+ */
+export function ferryPose(overlay, vehicle, line, frame, metresPerPixel, scale = 1) {
+  const segment = segmentFor(line, vehicle.direction, vehicle.hop);
+  const length = segment?.lengthM ?? 0;
+  const [leaving, reaching] = rampsOf(segment, vehicle.direction);
+  const progress = Math.min(Math.max(vehicle.progress, leaving), Math.max(leaving, length - reaching));
+  const water = Math.max(1, length - leaving - reaching);
+  const half = 13 * Math.max(scale, RENDER.VEHICLE_MIN_PX / 13) * metresPerPixel;
+  const shown = progress + half * (1 - 2 * Math.min(1, (progress - leaving) / water));
+  const along = (aheadPx) => {
+    const pose = poseAlongRoute(vehicle, line, frame, shown - vehicle.progress + aheadPx * metresPerPixel)
+      ?? { lon: vehicle.lon, lat: vehicle.lat };
+    return overlay.project(pose.lon, pose.lat);
+  };
+  // 0: facing the ramp it left, stern first; 1: bow first. Turning, between.
+  const turn = turnOf(line, vehicle.direction, vehicle.hop);
+  const facing = vehicle.turnRemaining > 0 ? 1 - vehicle.turnRemaining / turn.seconds
+    : vehicle.progress >= turn.at ? 1 : 0;
+  const [cx, cy] = along(0);
+  const [ax, ay] = along(10);
+  const [bx, by] = along(-10);
+  const angle = Math.atan2(ay - by, ax - bx) + Math.PI * (1 - facing);
+  return (ahead) => [cx + Math.cos(angle) * ahead, cy + Math.sin(angle) * ahead];
 }
 
 /**

@@ -7,7 +7,7 @@
  */
 
 import {
-  CLOCK, COSTS, MODES, BUILD, passengersPerDot, baselineResidents,
+  CLOCK, COSTS, MODES, BUILD, FERRY, passengersPerDot, baselineResidents, isRail, isRoad, isWater,
 } from '../config.js';
 import { LocalFrame } from '../model/region.js';
 import { Network, Stop, Line, Track, reserveIds } from '../model/network.js';
@@ -210,11 +210,17 @@ export class Game {
    * stop on the same side of the road reuses that stop.
    * @returns {{stop:object, reused:boolean}|{error:string}}
    */
-  placeStop(lon, lat, mode, reuseM) {
+  placeStop(lon, lat, mode, reuseM, { free = false } = {}) {
     const result = this.network.addStop(lon, lat, mode, reuseM);
     if (result.error) return result;
     if (result.reused) return result;
 
+    // A ramp of the region's free ferry line costs nothing.
+    if (free) {
+      result.stop.granted = true;
+      this.invalidate();
+      return result;
+    }
     const cost = result.stop.cost;
     if (!this.economy.spend(cost, 'construction')) {
       this.network.stops.delete(result.stop.id);
@@ -236,17 +242,19 @@ export class Game {
   /**
    * Add a stop to the end of the line being drawn. Clicking the line's first
    * stop again finishes it, as in Cities: Skylines — a bus or tram line
-   * heads back there anyway, and a metro or train line is closed into a loop.
+   * heads back there anyway, and a metro, train or ferry line is closed into
+   * a loop.
    * @returns {{ok:true, stop?:object, finished?:boolean}|{error:string}}
    */
   extendDraft(lon, lat, reuseM) {
     if (!this.draft) return { error: 'noDraft' };
     const line = this.draft.line;
-    const placed = this.placeStop(lon, lat, line.mode, reuseM);
+    const free = this.wouldClaimFreeFerry(line, lon, lat, reuseM);
+    const placed = this.placeStop(lon, lat, line.mode, reuseM, { free });
     if (placed.error) return placed;
 
     if (placed.stop.id === line.stops[0] && line.stops.length >= 2) {
-      if (line.mode === 'metro' || line.mode === 'train') {
+      if (!isRoad(line.mode)) {
         const closed = this.network.extendLine(line, placed.stop);
         if (closed.error) return closed;
       }
@@ -254,6 +262,78 @@ export class Game {
       return { ok: true, finished: true };
     }
     return this.addStopToLine(line, placed, line.stops.length - 1);
+  }
+
+  // ─── The free ferry line ──────────────────────────────────────────────────
+
+  /**
+   * Does this region give one ferry line free, and is it still to be had?
+   * A region small enough, year-round (FERRY.FREE_LINE_MAX_RESIDENTS), with
+   * road networks no road joins — and no free line standing yet. Bulldozing
+   * the free line makes it available again; nothing of it was refunded.
+   */
+  freeFerryAvailable() {
+    if (baselineResidents(this.region.meta) > FERRY.FREE_LINE_MAX_RESIDENTS) return false;
+    if (this.roadIndex.networkCount < 2) return false;
+    return ![...this.network.lines.values()].some((line) => line.free);
+  }
+
+  /**
+   * Would a terminal clicked here make this ferry line the free one — the
+   * first to reach a second road network? Asked before the terminal is
+   * bought, so the free line never has to be afforded: on Hard a small
+   * island has a million, which one ramp spends.
+   */
+  wouldClaimFreeFerry(line, lon, lat, reuseM) {
+    if (!isWater(line.mode) || line.stops.length === 0 || !this.freeFerryAvailable()) return false;
+    const network = this.network.terminalNetworkAt(lon, lat, reuseM);
+    return network !== null && !this.network.networksOf(line).has(network);
+  }
+
+  /**
+   * Make a ferry line the region's free one, once it links two road
+   * networks: what was paid for its ramps comes back, and its first boat
+   * is free, bought or still to buy.
+   * @returns {boolean} whether it became the free line
+   */
+  claimFreeFerry(line) {
+    if (line.free || !this.network.isLifeline(line) || !this.freeFerryAvailable()) return false;
+    line.free = true;
+    for (const id of line.stops) {
+      const stop = this.network.stops.get(id);
+      // A ramp another line already uses was paid for that line, and stays paid.
+      if (!stop || stop.granted || stop.lines.some((other) => other !== line.id)) continue;
+      this.economy.credit('construction', stop.cost);
+      stop.granted = true;
+    }
+    if (line.vehicles.length > 0) {
+      this.economy.credit('construction', COSTS.VEHICLE[line.mode]);
+      line.grantedBoats = 1;
+    }
+    return true;
+  }
+
+  /**
+   * Take the free line back from a ferry line that no longer links two road
+   * networks — its linking terminal undone while it was drawn. Its ramps
+   * and boat are charged after all, as if never free.
+   */
+  revokeFreeFerry(line) {
+    if (!line.free || this.network.isLifeline(line)) return;
+    line.free = false;
+    for (const id of line.stops) {
+      const stop = this.network.stops.get(id);
+      if (!stop?.granted || stop.lines.some((other) => other !== line.id)) continue;
+      this.economy.debit('construction', stop.cost);
+      stop.granted = false;
+    }
+    this.economy.debit('construction', line.grantedBoats * COSTS.VEHICLE[line.mode]);
+    line.grantedBoats = 0;
+  }
+
+  /** What bulldozing a stop gives back half of: its price, or nothing for a free ramp. */
+  stopRefund(stop) {
+    return stop.granted ? 0 : stop.cost;
   }
 
   /**
@@ -275,7 +355,8 @@ export class Game {
   insertStopAt(line, lon, lat, reachM) {
     const where = this.insertionAt(line, lon, lat, reachM);
     if (!where) return { error: 'notNearLine' };
-    const placed = this.placeStop(lon, lat, line.mode);
+    const free = this.wouldClaimFreeFerry(line, lon, lat);
+    const placed = this.placeStop(lon, lat, line.mode, undefined, { free });
     if (placed.error) return placed;
     return this.addStopToLine(line, placed, where.afterIndex);
   }
@@ -307,9 +388,10 @@ export class Game {
     }
     line.trackCost += Math.max(0, owed);
     if (line.vehicles.length > 0) respaceVehicles(line);
+    const granted = isWater(line.mode) && this.claimFreeFerry(line);
     this.invalidate();
     this.emit('stopPlaced', placed.stop);
-    return { ok: true, stop: placed.stop };
+    return { ok: true, stop: placed.stop, ...(granted ? { granted } : {}) };
   }
 
   /**
@@ -322,7 +404,7 @@ export class Game {
   refundStop(placed) {
     if (!placed?.stop || placed.reused) return;
     if (placed.stop.lines.length > 0) return;
-    this.economy.refund(placed.stop.cost);
+    this.economy.refund(this.stopRefund(placed.stop));
     this.network.removeStop(placed.stop.id);
   }
 
@@ -453,7 +535,10 @@ export class Game {
    */
   moveStop(stop, lon, lat) {
     const target = this.previewStopMove(stop, lon, lat);
-    if (!target) return { error: stop.mode === 'metro' || stop.mode === 'train' ? 'tooFarFromTrack' : 'tooFarFromRoad' };
+    if (!target) {
+      if (isWater(stop.mode)) return { error: this.network.terminalSpot(lon, lat).error ?? 'tooFarFromWater' };
+      return { error: isRail(stop.mode) ? 'tooFarFromTrack' : 'tooFarFromRoad' };
+    }
     if (!target.valid) return { error: 'stopThere' };
     const turned = target.heading && target.heading[0] * stop.heading[0] + target.heading[1] * stop.heading[1] < 0;
     if (target.node === stop.node && !turned) return { ok: true, cost: 0 };
@@ -464,7 +549,8 @@ export class Game {
     }
 
     const lines = stop.lines.map((id) => this.network.lines.get(id)).filter(Boolean);
-    const old = { lon: stop.lon, lat: stop.lat, node: stop.node, structure: stop.structure, heading: stop.heading };
+    const old = { lon: stop.lon, lat: stop.lat, node: stop.node, structure: stop.structure,
+      heading: stop.heading, quay: stop.quay };
     const oldCost = stop.cost;
     const trackBefore = lines.map((line) => this.network.trackCostOf(line));
 
@@ -480,11 +566,9 @@ export class Game {
     };
 
     Object.assign(stop, { lon: target.lon, lat: target.lat, node: target.node, structure: target.structure,
-      heading: target.heading ?? null });
+      heading: target.heading ?? null, quay: target.quay ?? null });
     for (const line of lines) {
-      if (!this.network.rebuildSegments(line)) {
-        return restore(stop.mode === 'metro' || stop.mode === 'train' ? 'noTrackPath' : 'noRoadPath');
-      }
+      if (!this.network.rebuildSegments(line)) return restore(Network.noPathError(stop.mode));
       const blocked = this.network.blockedError(line);
       if (blocked) return restore(blocked);
     }
@@ -525,11 +609,14 @@ export class Game {
     const owed = this.network.trackCostOf(line) - before;
     if (owed < 0) this.economy.credit('construction', -owed);
     line.trackCost = Math.max(0, line.trackCost + Math.min(0, owed));
+    // Undoing the terminal that made the free ferry line takes the gift back.
+    this.revokeFreeFerry(line);
 
     const stop = this.network.stops.get(stopId);
     if (stop && stop.lines.length === 0) {
-      // Bought for this line a moment ago, so it is given back in full.
-      this.economy.credit('construction', stop.cost);
+      // Bought for this line a moment ago, so it is given back in full —
+      // or, a free ramp, given back as free.
+      this.economy.credit('construction', this.stopRefund(stop));
       this.network.removeStop(stopId);
     }
     this.invalidate();
@@ -719,7 +806,10 @@ export class Game {
   /** Buy a vehicle for a line. @returns {boolean} */
   addVehicle(line, direction = 0) {
     if (line.vehicles.length >= line.maxVehicles) return false;
-    if (!this.economy.spend(COSTS.VEHICLE[line.mode], 'construction')) return false;
+    // The free ferry line's first boat is free.
+    const free = line.free && line.grantedBoats === 0;
+    if (!free && !this.economy.spend(COSTS.VEHICLE[line.mode], 'construction')) return false;
+    if (free) line.grantedBoats = 1;
     // Round a metro or train loop either way; a bus or tram goes the way its stops face.
     const vehicle = new Vehicle(line, line.closed ? direction : 0);
     vehicle.dotSize = this.passengersPerDot;
@@ -731,6 +821,8 @@ export class Game {
 
   /** Sell a vehicle, refunding half. */
   removeVehicle(line) {
+    // The last boat standing on the free line is the free one, and fetches nothing.
+    const granted = line.grantedBoats > 0 && line.vehicles.length <= line.grantedBoats;
     const vehicle = line.vehicles.pop();
     if (!vehicle) return false;
     // Anyone aboard is put back on the street rather than vanishing.
@@ -742,7 +834,8 @@ export class Game {
         stop.waiting.push(dot);
       }
     }
-    this.economy.refund(COSTS.VEHICLE[line.mode]);
+    if (granted) line.grantedBoats--;
+    else this.economy.refund(COSTS.VEHICLE[line.mode]);
     respaceVehicles(line);
     this.invalidate();
     return true;
@@ -763,7 +856,7 @@ export class Game {
     } else if (target.stops !== undefined && target.segments !== undefined) {
       // A line: refund its vehicles, then delete it. Its stops stay, because
       // other lines may use them and the player did not ask to remove them.
-      for (const vehicle of target.vehicles) this.economy.refund(COSTS.VEHICLE[target.mode]);
+      this.economy.refund(COSTS.VEHICLE[target.mode] * (target.vehicles.length - target.grantedBoats));
       // Track is refunded at the same rate as everything else; a bus line has
       // none, because it never built any.
       if (target.trackCost > 0) this.economy.refund(target.trackCost);
@@ -776,7 +869,7 @@ export class Game {
         if (line) this.removeStopFromLine(line, target.id);
       }
       if (this.network.stops.has(target.id)) {
-        this.economy.refund(target.cost);
+        this.economy.refund(this.stopRefund(target));
         this.network.removeStop(target.id);
       }
     }
@@ -809,7 +902,7 @@ export class Game {
     /** Stops that may have been left with no line, to settle below. */
     const orphans = [stopId];
     if (line.stops.length < 2) {
-      for (const vehicle of line.vehicles) this.economy.refund(COSTS.VEHICLE[line.mode]);
+      this.economy.refund(COSTS.VEHICLE[line.mode] * (line.vehicles.length - line.grantedBoats));
       if (line.trackCost > 0) this.economy.refund(line.trackCost);
       orphans.push(...line.stops);
       this.network.deleteLine(line.id);
@@ -836,7 +929,7 @@ export class Game {
     for (const id of orphans) {
       const stop = this.network.stops.get(id);
       if (!stop || stop.lines.length > 0) continue;
-      this.economy.refund(stop.cost);
+      this.economy.refund(this.stopRefund(stop));
       this.network.removeStop(id);
       if (id === stopId) stopRemoved = true;
       if (this.selection === stop) this.selection = null;
@@ -892,6 +985,8 @@ export class Game {
         id: stop.id, mode: stop.mode, lon: stop.lon, lat: stop.lat,
         node: stop.node, name: stop.name, lines: stop.lines, structure: stop.structure,
         ...(stop.heading ? { heading: stop.heading } : {}),
+        ...(stop.quay ? { quay: stop.quay } : {}),
+        ...(stop.granted ? { granted: true } : {}),
         ...(stop.customName ? { customName: stop.customName } : {}),
         ...(stop.intercity || stop.intercityCalls ? {
           intercity: stop.intercity, intercityTimer: stop.intercityTimer,
@@ -904,6 +999,7 @@ export class Game {
         name: line.name,
         skipEmptyStops: line.skipEmptyStops,
         keepSpacing: line.keepSpacing,
+        ...(line.free ? { free: true, grantedBoats: line.grantedBoats } : {}),
         // Segments are derived and not stored, but the drags that shape them
         // are the player's own decisions and have to survive a reload.
         vias: [...line.vias.entries()],
@@ -911,6 +1007,7 @@ export class Game {
         vehicles: line.vehicles.map((vehicle) => ({
           id: vehicle.id, direction: vehicle.direction, hop: vehicle.hop,
           progress: vehicle.progress, dwellRemaining: vehicle.dwellRemaining,
+          ...(vehicle.turnRemaining ? { turnRemaining: vehicle.turnRemaining } : {}),
         })),
       })),
     };
@@ -953,19 +1050,25 @@ export class Game {
       // Saves from before stops had sides face the way the road was drawn.
       let node = saved.node;
       let heading = saved.heading ?? null;
-      if (saved.mode === 'bus' || saved.mode === 'tram') {
+      if (isRoad(saved.mode)) {
         const snapped = game.roadIndex.snapToRoad(saved.lon, saved.lat, saved.mode, 5);
         if (snapped) {
           heading ??= game.roadIndex.headingAt(snapped, saved.lon, saved.lat, saved.mode);
           node = game.roadIndex.nodeAt(snapped);
         }
         heading ??= [1, 0];
+      } else if (isWater(saved.mode)) {
+        // A terminal stands on a road too, and faces no way along it.
+        const snapped = game.roadIndex.snapToRoad(saved.lon, saved.lat, saved.mode, 5);
+        if (snapped) node = game.roadIndex.nodeAt(snapped);
       }
       const stop = new Stop(saved.mode, saved.lon, saved.lat, node, saved.name,
         saved.structure, heading);
       stop.id = saved.id;
       stop.lines = saved.lines;
       stop.customName = saved.customName || null;
+      stop.quay = saved.quay ?? null;
+      stop.granted = Boolean(saved.granted);
       stop.intercity = Boolean(saved.intercity);
       stop.intercityTimer = saved.intercityTimer || 0;
       stop.intercityCarry = saved.intercityCarry || 0;
@@ -977,13 +1080,15 @@ export class Game {
       const line = new Line(saved.mode, saved.color);
       line.id = saved.id;
       line.stops = saved.stops;
-      // Only a metro or train line is closed by the player; a bus or tram
-      // line is always a loop, whatever an older save says.
-      line.closed = Boolean(saved.loop) && (saved.mode === 'metro' || saved.mode === 'train');
+      // Only a metro, train or ferry line is closed by the player; a bus or
+      // tram line is always a loop, whatever an older save says.
+      line.closed = Boolean(saved.loop) && !isRoad(saved.mode);
       line.name = saved.name || null;
       // Saves from before these switches existed get the defaults.
       if (saved.skipEmptyStops !== undefined) line.skipEmptyStops = saved.skipEmptyStops;
       if (saved.keepSpacing !== undefined) line.keepSpacing = saved.keepSpacing;
+      line.free = Boolean(saved.free);
+      line.grantedBoats = saved.grantedBoats ?? 0;
       // Vias must be restored BEFORE the segments are rebuilt, or every
       // dragged segment silently snaps back to its default road route.
       line.vias = new Map(saved.vias || []);
@@ -998,6 +1103,7 @@ export class Game {
         vehicle.hop = savedVehicle.hop;
         vehicle.progress = savedVehicle.progress;
         vehicle.dwellRemaining = savedVehicle.dwellRemaining;
+        vehicle.turnRemaining = savedVehicle.turnRemaining ?? 0;
         vehicle.dotSize = game.passengersPerDot;
         line.vehicles.push(vehicle);
       }
@@ -1006,7 +1112,7 @@ export class Game {
       for (const vehicle of line.vehicles) {
         if (!line.closed && line.loop) vehicle.direction = 0;
         if (vehicle.hop < stopOrder(line, vehicle.direction).length - 1) continue;
-        Object.assign(vehicle, { hop: 0, progress: 0, dwellRemaining: 0 });
+        Object.assign(vehicle, { hop: 0, progress: 0, dwellRemaining: 0, turnRemaining: 0 });
       }
     }
 

@@ -16,7 +16,7 @@
  * showed inside that month's total, and loans looked as if they did nothing).
  */
 
-import { INCOME, COSTS, DIFFICULTY, CLOCK, LOANS } from '../config.js';
+import { INCOME, COSTS, DIFFICULTY, CLOCK, LOANS, isRail, isWater } from '../config.js';
 
 /**
  * The categories the finance panel reports, in display order. Construction and
@@ -61,7 +61,7 @@ export class Economy {
     this.startingCapital = this.balance;
 
     /** Running totals for the day in progress, in raw (unscaled) counts. */
-    this.today = { firstBoardings: 0, trips: 0, intercity: 0 };
+    this.today = { firstBoardings: 0, trips: 0, intercity: 0, ferryBoardings: 0 };
     /** Euro totals for the month in progress, by category. */
     this.month = blankLedger();
     /** Last completed month, for the top bar's "last month" figure. */
@@ -118,9 +118,10 @@ export class Economy {
    * Record one tick's passenger activity. These are raw counts over the tick;
    * they are scaled to daily totals when the day rolls over.
    */
-  recordTick({ firstBoardings, arrived }) {
+  recordTick({ firstBoardings, arrived, ferryBoardings = 0 }) {
     this.today.firstBoardings += firstBoardings;
     this.today.trips += arrived;
+    this.today.ferryBoardings = (this.today.ferryBoardings ?? 0) + ferryBoardings;
   }
 
   /**
@@ -148,7 +149,12 @@ export class Economy {
     // riders evade the fare — but advertising is paid by everyone anyway.
     const paidBoardings = dotsToPassengers(this.today.firstBoardings) * CLOCK.DAILY_SCALE;
     const evaded = paidBoardings * this.rules.fareEvasion;
-    const tickets = (paidBoardings - evaded) * INCOME.FARE * this.fareMultiplier;
+    // A trip that crossed by ferry paid the ferry's fare: the base fare at
+    // its first boarding, and the difference on its first ferry.
+    const ferryTrips = dotsToPassengers(this.today.ferryBoardings ?? 0) * CLOCK.DAILY_SCALE
+      * (1 - this.rules.fareEvasion);
+    const tickets = ((paidBoardings - evaded) * INCOME.FARE
+      + ferryTrips * (INCOME.FERRY_FARE - INCOME.FARE)) * this.fareMultiplier;
 
     const trips = dotsToPassengers(this.today.trips) * CLOCK.DAILY_SCALE;
     const advertising = paidBoardings * INCOME.ADVERTISING_PER_TRIP;
@@ -168,12 +174,14 @@ export class Economy {
     // The state covers a share of running costs, scaled by how many residents
     // live within reach of a stop. It counts buildings, not ridership, so
     // serving a quiet village pays the same as serving a busy street — and it
-    // can never exceed running costs.
+    // can never exceed running costs. A ferry's costs count only on a
+    // lifeline, one linking places no road joins (Alex, Dec 18 2026).
+    const subsidised = this.subsidisedRunningPerYear(network) / 365;
     const share = this.rules.subsidyShare;
-    const subsidy = Math.min(runningPerDay, runningPerDay * share * coverageFraction);
+    const subsidy = Math.min(subsidised, subsidised * share * coverageFraction);
     this.credit('subsidy', subsidy);
 
-    this.today = { firstBoardings: 0, trips: 0, intercity: 0 };
+    this.today = { firstBoardings: 0, trips: 0, intercity: 0, ferryBoardings: 0 };
   }
 
   /** Close out a month: roll the ledger, pay the instalments due, advance Hard's clock. */
@@ -316,6 +324,20 @@ export class Economy {
   }
 
   /**
+   * The running costs the coverage subsidy pays a share of: every line's,
+   * except a ferry's that a road already does the job of — one whose
+   * terminals all stand on one road network (`Network.isLifeline`).
+   */
+  subsidisedRunningPerYear(network) {
+    let total = 0;
+    for (const line of network.lines.values()) {
+      if (isWater(line.mode) && !network.isLifeline?.(line)) continue;
+      total += line.vehicles.length * COSTS.RUNNING_PER_VEHICLE_YEAR[line.mode];
+    }
+    return total;
+  }
+
+  /**
    * Maintenance: a fixed fraction of construction cost per year. Rail
    * maintenance is 25% cheaper when the region has OSM railways, in every
    * difficulty — and the player never pays maintenance on the existing rail
@@ -324,8 +346,7 @@ export class Economy {
   maintenancePerYear(network, hasOsmRail) {
     let total = 0;
     for (const stop of network.stops.values()) {
-      const isRail = stop.mode === 'metro' || stop.mode === 'train';
-      const discount = isRail && hasOsmRail ? 1 - COSTS.OSM_RAIL_DISCOUNT : 1;
+      const discount = isRail(stop.mode) && hasOsmRail ? 1 - COSTS.OSM_RAIL_DISCOUNT : 1;
       total += stop.cost * COSTS.MAINTENANCE_RATE * discount;
     }
     // Track, from Phase 3 onward. A tram line's track is worth far more than
@@ -334,8 +355,7 @@ export class Economy {
     // backwards. A bus line has no track and contributes nothing here.
     for (const line of network.lines.values()) {
       if (!line.trackCost) continue;
-      const isRail = line.mode === 'metro' || line.mode === 'train';
-      const discount = isRail && hasOsmRail ? 1 - COSTS.OSM_RAIL_DISCOUNT : 1;
+      const discount = isRail(line.mode) && hasOsmRail ? 1 - COSTS.OSM_RAIL_DISCOUNT : 1;
       total += line.trackCost * COSTS.MAINTENANCE_RATE * discount;
     }
     // Metro and train track, from Phase 4. It belongs to no line — it is

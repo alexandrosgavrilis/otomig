@@ -15,6 +15,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { makeFerryRegion, PLACES as FERRY_PLACES } from '../fixtures/ferry-region.js';
+import { serialiseRegion } from '../model/region.js';
 
 const PORT = 4001;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,12 +105,25 @@ try {
     for (let i = 0; i < data.length; i += 4 * 53) {
       if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 80) coloured++;
     }
-    return { logo: img?.naturalWidth || 0, coloured, music: window.otomigMenu.musicState().wanted };
+    // The sea corner, top left: the map's water colour, just inside the corner.
+    const dpr = window.devicePixelRatio || 1;
+    const corner = Array.from(canvas.getContext('2d').getImageData(Math.round(12 * dpr), Math.round(12 * dpr), 1, 1).data);
+    return { logo: img?.naturalWidth || 0, coloured, music: window.otomigMenu.musicState().wanted, corner };
   });
   await page.screenshot({ path: join(SHOTS, '0-main-menu.png') });
   check('the main menu opens, with the logo and a live network drawn behind it',
     menu.logo > 0 && menu.coloured > 50, JSON.stringify(menu));
   check('…and its music wanted, to start at the first click', menu.music);
+  check('a corner of sea in the top left, in the map\'s water colour',
+    Math.abs(menu.corner[0] - 0xBF) < 6 && Math.abs(menu.corner[1] - 0xD9) < 6 && Math.abs(menu.corner[2] - 0xE8) < 6,
+    JSON.stringify(menu.corner));
+  const logoClear = await page.evaluate(() => {
+    const logo = document.querySelector('.mm-logo').getBoundingClientRect();
+    // The shore runs from 23% across the top to 42% down the left.
+    const shoreX = 0.23 * innerWidth * (1 - logo.top / (0.42 * innerHeight));
+    return { shoreX, logoLeft: logo.left };
+  });
+  check('…which keeps clear of the logo', logoClear.shoreX < logoClear.logoLeft, JSON.stringify(logoClear));
   const moved = await page.evaluate(() => new Promise((resolve) => {
     const canvas = document.getElementById('mm-scene');
     const before = canvas.toDataURL();
@@ -1399,16 +1414,18 @@ try {
 
     const ferry = await page.evaluate(() => {
       const button = document.querySelector('#tb-modes button[data-mode="ferry"]');
-      return { exists: Boolean(button), disabled: button?.disabled, title: button?.title || '' };
+      return { exists: Boolean(button), disabled: button?.disabled, key: button?.textContent.trim() };
     });
-    const modeBefore = await page.evaluate(() =>
-      document.querySelector('#tb-modes button.on')?.dataset.mode);
     await page.keyboard.press('5');
     const modeAfter = await page.evaluate(() =>
       document.querySelector('#tb-modes button.on')?.dataset.mode);
-    check('Ferry shows in the toolbar as planned, and cannot be picked',
-      ferry.exists && ferry.disabled && /later/i.test(ferry.title), JSON.stringify(ferry));
-    check('…not even with the 5 key', modeBefore === modeAfter, `${modeBefore} → ${modeAfter}`);
+    const trackTool = await page.evaluate(() =>
+      document.querySelector('#tb-tools button[data-tool="buildTrack"]')?.disabled);
+    check('Ferry is the fifth mode in the toolbar, and can be picked', ferry.exists && !ferry.disabled
+      && /^5/.test(ferry.key), JSON.stringify(ferry));
+    check('…with the 5 key, and Build track is not for ferries', modeAfter === 'ferry' && trackTool === true,
+      `${modeAfter}, build track disabled: ${trackTool}`);
+    await page.keyboard.press('1');
   }
 
   // ─── Play-test fixes: touch buttons, dragging a stop, the day bar ─────────
@@ -1953,6 +1970,115 @@ try {
       await page.evaluate(() => !window.otomigMenu.musicState().wanted));
     check('Back to main menu saves first, so Continue carries on where it left off',
       await page.evaluate((n) => window.otomig.game.network.lines.size === n, before));
+  }
+
+  // ─── Ferries, on a small island region of their own ───────────────────────
+  {
+    // A context of its own, so its saves and cached region never meet the
+    // main run's; the island region is served where the fixture would be.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const island = await context.newPage();
+    island.on('pageerror', (error) => pageErrors.push(`ferry page: ${error}`));
+    const regionJson = JSON.stringify(serialiseRegion(makeFerryRegion()));
+    await island.route('**/fixtures/test-region.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: regionJson }));
+    await island.route(/(music\/soundtrack|otomig-music)\/manifest\.json$/, (route) => route.fulfill({ json: TEST_SOUNDTRACK }));
+    await island.goto(BASE, { waitUntil: 'load' });
+    await island.click('#mm-play');
+    // Creative: on Normal this island's €6.25M cannot buy a €12M boat (HANDOFF_ferries.md §8).
+    await island.click('#ng-difficulty button[data-value="creative"]');
+    await island.click('#ng-fixture');
+    await island.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 30000 });
+    await island.evaluate(() => {
+      const [w, s, e, n] = window.otomig.region.meta.bbox;
+      window.otomig.map.fitBounds([[w, s], [e, n]], { padding: 30, duration: 0 });
+    });
+    await island.waitForTimeout(500);
+    const clickOn = async ([x, y]) => {
+      const point = await island.evaluate(([lx, ly]) => {
+        const p = window.otomig.map.project(window.otomig.frame.toLonLat(lx, ly));
+        return { x: p.x, y: p.y };
+      }, [x, y]);
+      await island.mouse.click(point.x, point.y);
+      await island.waitForTimeout(80);
+    };
+
+    await island.keyboard.press('5');
+    const gift = () => island.evaluate(() =>
+      document.querySelector('#tb-modes button[data-mode="ferry"]').classList.contains('gift'));
+    check('a small island\'s Ferry button says one ferry line is free', await gift());
+    await clickOn(FERRY_PLACES.cliff);
+    const refusal = await island.evaluate(() => ({
+      text: document.querySelector('.feedback')?.textContent || '',
+      stops: window.otomig.game.network.stops.size,
+    }));
+    check('a ferry terminal on a cliff road is refused, in words', refusal.stops === 0
+      && /too high/i.test(refusal.text), JSON.stringify(refusal));
+
+    await clickOn(FERRY_PLACES.island);
+    await clickOn(FERRY_PLACES.east);
+    await island.keyboard.press('Enter');
+    await island.waitForTimeout(150);
+    const built = await island.evaluate(() => {
+      const line = [...window.otomig.game.network.lines.values()][0];
+      return line && { mode: line.mode, stops: line.stops.length, onWater: line.segments.every((s) => s.onWater),
+        vehicles: line.vehicles.length, loop: line.loop, color: line.color };
+    });
+    check('a ferry line drawn by clicking two terminals, routed over the water, with its boat',
+      built?.mode === 'ferry' && built.stops === 2 && built.onWater && built.vehicles === 1 && !built.loop,
+      JSON.stringify(built));
+    await island.waitForTimeout(300);
+    check('…the free one, and the button says so no longer', !(await gift())
+      && await island.evaluate(() => [...window.otomig.game.network.lines.values()][0].free));
+
+    // Let the boat leave the ramp, then look for it and for the dashes.
+    await island.evaluate(() => window.otomig.game.clock.setSpeedIndex(3));
+    await island.waitForTimeout(2500);
+    await island.evaluate(() => window.otomig.game.clock.setSpeedIndex(0));
+    const drawn = await island.evaluate((hex) => {
+      const { game, overlay, map } = window.otomig;
+      const line = [...game.network.lines.values()][0];
+      const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const canvas = overlay.canvas;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const isLine = (x, y) => {
+        const d = ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data;
+        return d[3] > 200 && Math.abs(d[0] - rgb[0]) < 12 && Math.abs(d[1] - rgb[1]) < 12 && Math.abs(d[2] - rgb[2]) < 12;
+      };
+      // Dashes: along the middle of the route, both the colour and gaps.
+      const pts = line.segments[0].points.map(([lon, lat]) => map.project([lon, lat]));
+      const mid = Math.floor(pts.length / 2);
+      const [a, b] = [pts[Math.max(0, mid - 1)], pts[mid]];
+      let on = 0;
+      let off = 0;
+      for (let t = 0.2; t <= 0.8; t += 0.01) {
+        if (isLine(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) on++; else off++;
+      }
+      // The boat: its pale bow block and its dark bridge, near where it is.
+      const vehicle = line.vehicles[0];
+      const at = map.project([vehicle.lon, vehicle.lat]);
+      let pale = 0;
+      let dark = 0;
+      for (let dx = -20; dx <= 20; dx++) {
+        for (let dy = -20; dy <= 20; dy++) {
+          const d = ctx.getImageData(Math.round((at.x + dx) * dpr), Math.round((at.y + dy) * dpr), 1, 1).data;
+          if (d[3] < 200) continue;
+          // shade(colour, +0.35) and shade(colour, -0.25)
+          const lighter = rgb.map((c) => c + (255 - c) * 0.35);
+          const darker = rgb.map((c) => c * 0.75);
+          if (lighter.every((c, i) => Math.abs(d[i] - c) < 6)) pale++;
+          if (darker.every((c, i) => Math.abs(d[i] - c) < 6)) dark++;
+        }
+      }
+      return { on, off, pale, dark, moved: vehicle.hop > 0 || vehicle.progress > 0 };
+    }, built?.color || '#000000');
+    check('the ferry line is dashed: its colour, then gaps, along the way', drawn.on > 10 && drawn.off > 10,
+      JSON.stringify(drawn));
+    check('the ferry is drawn as the boat: a pale bow block and a dark bridge in its colour',
+      drawn.pale > 3 && drawn.dark > 3 && drawn.moved, JSON.stringify(drawn));
+    await island.screenshot({ path: join(SHOTS, '19-ferry.png') });
+    await context.close();
   }
 
   // ─── Nothing threw ────────────────────────────────────────────────────────

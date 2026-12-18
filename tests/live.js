@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { REGION } from '../config.js';
 
 const PORT = 4002;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -309,7 +310,9 @@ try {
   for (const [host, n] of [...byHost.entries()].sort((a, b) => b[1] - a[1])) {
     console.log(`    ${String(n).padStart(4)}  ${host}`);
   }
-  const overpassCalls = byHost.get('overpass-api.de') || 0;
+  // Any of the public servers the import may ask (REGION.OVERPASS_ENDPOINTS).
+  const overpassHosts = new Set(REGION.OVERPASS_ENDPOINTS.map((server) => new URL(server.url).host));
+  const overpassCalls = [...byHost].reduce((sum, [host, n]) => sum + (overpassHosts.has(host) ? n : 0), 0);
   check('Overpass was called', overpassCalls > 0, `${overpassCalls} requests`);
 
   // Phase Q: one request for roads/water/rail/POIs over the whole region, plus

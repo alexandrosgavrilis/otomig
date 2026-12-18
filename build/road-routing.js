@@ -137,6 +137,43 @@ export class RoadIndex {
     return node;
   }
 
+  /**
+   * Which road network a node is on: nodes joined by any road, whichever
+   * way it runs, share a number. An island's roads are a network of their
+   * own. Worked out on first use and again after a stop splits a road.
+   */
+  componentOf(node) {
+    if (!this._components || this._components.length !== this.nodeCount) {
+      const components = new Int32Array(this.nodeCount).fill(-1);
+      const { start, edges } = this.adjacency;
+      let next = 0;
+      for (let seed = 0; seed < this.nodeCount; seed++) {
+        if (components[seed] !== -1) continue;
+        components[seed] = next;
+        const stack = [seed];
+        while (stack.length > 0) {
+          const at = stack.pop();
+          for (let k = start[at]; k < start[at + 1]; k++) {
+            const edge = this.graph.edges[edges[k]];
+            const other = edge.a === at ? edge.b : edge.a;
+            if (components[other] === -1) { components[other] = next; stack.push(other); }
+          }
+        }
+        next++;
+      }
+      this._components = components;
+    }
+    return this._components[node] ?? -1;
+  }
+
+  /** How many road networks the region has: more than one where there are islands. */
+  get networkCount() {
+    this.componentOf(0);
+    let count = 0;
+    for (const id of this._components) count = Math.max(count, id + 1);
+    return count;
+  }
+
   /** How steep a road edge is, rise over run, from the terrain at its two ends. */
   gradeOf(index) {
     if (!this.terrain) return 0;
@@ -527,10 +564,15 @@ export function mayTravel(edge, fromNode, mode) {
   return edge.oneway === 1 ? fromNode === edge.a : fromNode === edge.b;
 }
 
-/** Road classes each mode may use. Tram is the stricter list. */
+/**
+ * Road classes each mode may use. Tram is the stricter list. A ferry
+ * terminal may stand on any road at all — players do not learn road classes
+ * (Alex, Oct 17 2026) — so its list is every class the import keeps.
+ */
 const ALLOWED_CLASSES = {
   bus: new Set(BUILD.BUS_ROADS),
   tram: new Set(BUILD.TRAM_ROADS),
+  ferry: new Set([...BUILD.BUS_ROADS, ...BUILD.TRAM_ROADS]),
 };
 
 /** Build CSR adjacency: node → the indices of edges touching it. */

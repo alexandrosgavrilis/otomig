@@ -42,6 +42,13 @@ export const LIVE_RAIL = ['rail', 'narrow_gauge'];
 
 const COMMERCIAL_TAGS = ['shop', 'office', 'amenity', 'tourism'];
 
+/**
+ * What juts into the water and ferries keep clear of: piers, breakwaters and
+ * groynes (HANDOFF_ferries.md §5.3; Alex, Dec 18 2026). Mapped as lines or
+ * as areas.
+ */
+export const OBSTACLES = ['pier', 'breakwater', 'groyne'];
+
 /** Overpass bbox order is south,west,north,east, unlike ours. */
 function bboxQL([west, south, east, north]) {
   return `${south},${west},${north},${east}`;
@@ -72,7 +79,11 @@ export function buildMainQuery(bbox) {
 (
   way["highway"~"^(${roads})$"](${bb});
   way["natural"="water"](${bb});
+  way["waterway"="riverbank"](${bb});
+  relation["natural"="water"](${bb});
+  relation["waterway"="riverbank"](${bb});
   way["natural"="coastline"](${bb});
+  way["man_made"~"^(${OBSTACLES.join('|')})$"](${bb});
   way["railway"~"^(${LIVE_RAIL.join('|')})$"](${bb});
   node["railway"~"^(station|halt)$"](${bb});
   node["shop"](${bb});
@@ -109,9 +120,60 @@ way["building"](${bboxQL(bbox)});
 out geom;`;
 }
 
+/** The server that answered last, asked first next time. */
+let lastGood = null;
+
 /**
- * Fetch one chunk, retrying with backoff on 429 (rate limited) and 504
- * (gateway timeout) — the two failures Overpass actually returns under load.
+ * The servers that may be asked for this box, in the order to ask them: the
+ * one that last answered first, then the rest in their configured order.
+ * A server holding only part of the world is left out unless the whole box
+ * lies inside its coverage.
+ *
+ * @param {[number,number,number,number]} bbox
+ * @returns {string[]} interpreter URLs
+ */
+export function overpassServers(bbox) {
+  const [west, south, east, north] = bbox;
+  const inside = ([w, s, e, n]) => west >= w && south >= s && east <= e && north <= n;
+  const urls = REGION.OVERPASS_ENDPOINTS
+    .filter((server) => !server.covers || server.covers.some(inside))
+    .map((server) => server.url);
+  if (lastGood && urls.includes(lastGood)) return [lastGood, ...urls.filter((url) => url !== lastGood)];
+  return urls;
+}
+
+/** Forget which server answered last. For tests. */
+export function resetOverpassServers() {
+  lastGood = null;
+}
+
+/** A server's name, for the progress text. */
+const hostOf = (url) => {
+  try { return new URL(url).host; } catch { return url; }
+};
+
+/**
+ * Fetch one chunk, from whichever public Overpass server will answer.
+ *
+ * Servers are asked in turn (`overpassServers`). One that is busy or down —
+ * a 502 or 503 ("all query workers are busy"), a dropped connection, a page
+ * of HTML where JSON should be — is passed over at once for the next: there
+ * is no point waiting on it while another may answer now. Only when every
+ * server has failed does the import wait and go round again, with backoff.
+ *
+ * Two answers are about the query rather than the server, and want opposite
+ * treatment:
+ *
+ *   429 means "not now" — waiting genuinely helps, so it keeps the full
+ *   ladder of rounds.
+ *
+ *   504, a time-out, and a 200 carrying a `remark` mean "this query is too
+ *   big". Re-sending the identical query mostly fails identically; what helps
+ *   is asking for less, which only `fetchChunkAdaptive` can do by
+ *   subdividing. Burning the full ladder first just delays the fix —
+ *   measured at 22 Overpass requests for a 10 km import that should cost 5.
+ *   So they get a small budget, across all servers (another may be less
+ *   loaded), and then we give up so the box can be split.
  *
  * @param {[number,number,number,number]} bbox
  * @param {(msg:string)=>void} [log]
@@ -119,80 +181,101 @@ out geom;`;
  */
 export async function fetchChunk(bbox, log, buildBody = buildMainQuery) {
   const body = buildBody(bbox);
+  const servers = overpassServers(bbox);
   let delay = REGION.OVERPASS_RETRY_MS;
-
-  // Two different failures wear the same retry loop, and they want opposite
-  // treatment:
-  //
-  //   429 and dropped connections mean "not now" — waiting genuinely helps, so
-  //   these get the full ladder.
-  //
-  //   504 and a `remark` mean "this query is too big for me". Re-sending the
-  //   identical query mostly fails identically; what helps is asking for less,
-  //   which only `fetchChunkAdaptive` can do by subdividing. Burning the full
-  //   ladder first just delays the fix — measured at 22 Overpass requests for a
-  //   10 km import that should cost 5. They get one retry, because Phase R
-  //   showed a 504 often is transient, and then we give up so the box can be
-  //   split.
   const heavyBudget = Math.min(REGION.OVERPASS_HEAVY_RETRY_MAX, REGION.OVERPASS_RETRY_MAX);
   let heavyAttempts = 0;
+  let lastFailure = '';
+  let lastReason = '';
 
-  for (let attempt = 0; attempt <= REGION.OVERPASS_RETRY_MAX; attempt++) {
-    const lastAttempt = attempt === REGION.OVERPASS_RETRY_MAX;
-    let response;
-    try {
-      response = await fetchWithTimeout(REGION.OVERPASS_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body,
-      }, REGION.OVERPASS_TIMEOUT_MS);
-    } catch (error) {
-      // A dropped or timed-out connection is as retryable as a 504, and is
-      // what a blocked network looks like from inside the browser.
-      if (lastAttempt) {
-        throw new Error(`Overpass unreachable: ${error?.message || error}`);
+  for (let round = 0; round <= REGION.OVERPASS_RETRY_MAX; round++) {
+    // The one that answered last, first — which may have changed mid-import.
+    const order = lastGood && servers.includes(lastGood)
+      ? [lastGood, ...servers.filter((url) => url !== lastGood)] : servers;
+    let refused = 0;
+    for (let i = 0; i < order.length; i++) {
+      const url = order[i];
+      const next = order[i + 1] ? ` — asking ${hostOf(order[i + 1])}` : '';
+      const outcome = await askOverpass(url, body);
+      if (outcome.json) {
+        lastGood = url;
+        return outcome.json;
       }
-      log?.(`Overpass did not answer, retrying in ${delay / 1000}s`);
-      await new Promise((r) => setTimeout(r, delay));
-      delay *= 2;
-      continue;
-    }
-
-    if (response.ok) {
-      const json = await response.json();
-      // Overpass does not always signal failure with a status code. A query
-      // that times out or runs out of memory server-side comes back as
-      // **HTTP 200** with an empty `elements` array and a `remark` explaining
-      // why. Treated as success it silently yields a region with no roads and
-      // no buildings, which reaches the player as an empty blue map with no
-      // error — exactly what the first live imports produced. Treat it as the
-      // failure it is, and let the retry and subdivision logic handle it.
-      if (json.remark) {
-        if (lastAttempt || heavyAttempts >= heavyBudget) {
-          throw new Error(`Overpass: ${json.remark}`);
-        }
+      lastFailure = outcome.message;
+      if (outcome.heavy) {
         heavyAttempts++;
-        log?.(`Overpass could not finish the query, retrying in ${delay / 1000}s`);
-        await new Promise((r) => setTimeout(r, delay));
-        delay *= 2;
+        if (heavyAttempts > heavyBudget) throw new Error(outcome.message);
+        log?.(`Overpass could not finish the query on ${hostOf(url)}${next}`);
         continue;
       }
-      return json;
+      if (outcome.refused) refused++;
+      lastReason = `${hostOf(url)} ${outcome.reason}`;
+      log?.(`${hostOf(url)}: ${outcome.reason}${next}`);
     }
-
-    const retryable = response.status === 429 || response.status === 504;
-    // A 504 is the "too big" signal; 429 is pure rate limiting.
-    if (response.status === 504) heavyAttempts++;
-    const outOfBudget = response.status === 504 && heavyAttempts > heavyBudget;
-    if (!retryable || lastAttempt || outOfBudget) {
-      throw new Error(`Overpass HTTP ${response.status}`);
-    }
-
-    log?.(`Overpass ${response.status}, retrying in ${delay / 1000}s`);
+    // Every server refused the query itself: asking again will not help.
+    if (refused === order.length) throw new Error(lastFailure);
+    if (round === REGION.OVERPASS_RETRY_MAX) break;
+    log?.(`Every Overpass server is busy — trying again in ${delay / 1000}s`);
     await new Promise((r) => setTimeout(r, delay));
     delay *= 2;
   }
-  throw new Error('unreachable');
+  // Worded so `fetchChunkAdaptive` does not split the box: four quarters
+  // asked of servers that are all down only fail four times as often.
+  throw new Error(`Every Overpass server is busy or down — the last, ${lastReason}. Try again in a while.`);
+}
+
+/**
+ * Ask one server once.
+ * @returns {Promise<{json:Object}|{heavy:true, message:string}|
+ *   {reason:string, message:string, refused?:boolean}>}
+ */
+async function askOverpass(url, body) {
+  let response;
+  try {
+    response = await fetchWithTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body,
+    }, REGION.OVERPASS_TIMEOUT_MS);
+  } catch (error) {
+    const message = String(error?.message || error);
+    // Our own deadline: the query ran out of time, which a smaller box fixes.
+    if (message.includes('timed out')) return { heavy: true, message: `Overpass ${message}` };
+    // A dropped connection, or a server that is simply not there.
+    return { reason: 'did not answer', message: `Overpass unreachable: ${message}` };
+  }
+
+  if (response.ok) {
+    let json;
+    try {
+      json = await response.json();
+    } catch {
+      // A 200 with an HTML error page instead of JSON: a broken server
+      // (private.coffee's database had gone missing on Dec 18 2026).
+      return { reason: 'answered nonsense', message: 'Overpass answered with something other than JSON' };
+    }
+    // Overpass does not always signal failure with a status code. A query
+    // that times out or runs out of memory server-side comes back as
+    // **HTTP 200** with an empty `elements` array and a `remark` explaining
+    // why. Treated as success it silently yields a region with no roads and
+    // no buildings, which reaches the player as an empty blue map with no
+    // error — exactly what the first live imports produced. Treat it as the
+    // failure it is, and let the retry and subdivision logic handle it.
+    if (json?.remark) return { heavy: true, message: `Overpass: ${json.remark}` };
+    if (!Array.isArray(json?.elements)) {
+      return { reason: 'answered nonsense', message: 'Overpass answered without elements' };
+    }
+    return { json };
+  }
+
+  const message = `Overpass HTTP ${response.status}`;
+  // A 504 is the "too big" signal.
+  if (response.status === 504) return { heavy: true, message };
+  if (response.status === 429) return { reason: 'asked to slow down', message };
+  if (response.status >= 500) return { reason: `busy (${response.status})`, message };
+  // 400 and the like: this server will not take the query. Another might —
+  // an older version — but if none will, the query itself is at fault.
+  return { reason: `refused the query (${response.status})`, message, refused: true };
 }
 
 /**
@@ -244,9 +327,10 @@ export async function fetchChunkAdaptive(bbox, log, depth = 0, buildBody = build
     // Overpass's own `remark` wording is included: it reports a server-side
     // give-up as "runtime error: Query timed out" or "out of memory", both of
     // which a smaller box can fix.
+    // Not a server that is down: every server has been tried by then, and
+    // splitting would only ask four times as often.
     const tooHeavy = message.includes('504') || message.includes('timed out') ||
-      message.includes('unreachable') || message.includes('out of memory') ||
-      message.includes('runtime error');
+      message.includes('out of memory') || message.includes('runtime error');
     if (!tooHeavy) throw error;
 
     log?.('Area too dense for one query — splitting it');
@@ -263,9 +347,14 @@ export async function fetchChunkAdaptive(bbox, log, depth = 0, buildBody = build
  * needs. Chunks overlap at their edges, so elements are de-duplicated by id.
  *
  * @param {Object[]} responses
+ * Water also comes as multipolygon relations — most big lakes and rivers are
+ * mapped that way — whose member ways arrive untagged through `>;`. Every
+ * way's nodes are kept by id so `waterRelations` can be assembled into rings.
+ *
  * @returns {{roadWays: Object[], buildingWays: Object[], waterWays: Object[],
  *            railWays: Object[], stationNodes: Object[], poiNodes: Object[],
- *            nodes: Map<number, [number,number]>}}
+ *            obstacleWays: Object[], waterRelations: Object[],
+ *            wayNodes: Map<number, number[]>, nodes: Map<number, [number,number]>}}
  */
 export function parseResponses(responses) {
   /** @type {Map<number, [number, number]>} */
@@ -280,6 +369,11 @@ export function parseResponses(responses) {
   const railWays = [];
   const stationNodes = [];
   const poiNodes = [];
+  const obstacleWays = [];
+  const waterRelations = [];
+  const seenRelations = new Set();
+  /** Every way's node ids, tagged or not, for assembling relations. */
+  const wayNodes = new Map();
 
   for (const response of responses) {
     for (const el of response.elements || []) {
@@ -295,21 +389,82 @@ export function parseResponses(responses) {
           // cached or hand-made response is rejected the same way.
           poiNodes.push(el);
         }
+      } else if (el.type === 'relation') {
+        if (seenRelations.has(el.id)) continue;
+        seenRelations.add(el.id);
+        if (isWaterArea(el.tags || {})) waterRelations.push(el);
       } else if (el.type === 'way') {
+        if (el.nodes && !wayNodes.has(el.id)) wayNodes.set(el.id, el.nodes);
         if (seenWays.has(el.id)) continue;
+        // A relation's member arrives untagged first (`out skel`) and may
+        // come again tagged: only a tagged sighting counts as seen.
+        if (!el.tags) continue;
         seenWays.add(el.id);
-        const tags = el.tags || {};
+        const tags = el.tags;
         if (tags.highway && ROAD_CLASSES.includes(tags.highway)) roadWays.push(el);
         else if (tags.building) buildingWays.push(el);
-        else if (tags.natural === 'water') waterWays.push(el);
+        else if (isWaterArea(tags)) waterWays.push(el);
         else if (tags.natural === 'coastline') coastWays.push(el);
+        else if (OBSTACLES.includes(tags.man_made)) obstacleWays.push(el);
         else if (LIVE_RAIL.includes(tags.railway) && !isDeadRail(tags) && !isYard(tags)) {
           railWays.push(el);
         }
       }
     }
   }
-  return { roadWays, buildingWays, waterWays, coastWays, railWays, stationNodes, poiNodes, nodes };
+  return {
+    roadWays, buildingWays, waterWays, coastWays, railWays, stationNodes, poiNodes,
+    obstacleWays, waterRelations, wayNodes, nodes,
+  };
+}
+
+/** A lake, a river's area, a reservoir: water as an area, not a river's centreline. */
+function isWaterArea(tags) {
+  return tags.natural === 'water' || tags.waterway === 'riverbank';
+}
+
+/**
+ * A water multipolygon's rings: its outer members joined end to end into
+ * closed rings, and its inner ones — islands — likewise. Members may run
+ * either way, as OSM allows; a ring that never closes (a member missing) is
+ * dropped rather than guessed at.
+ *
+ * @param {Object} relation
+ * @param {Map<number, number[]>} wayNodes
+ * @param {Map<number, [number,number]>} nodes
+ * @returns {{outer: Array<Array<[number,number]>>, inner: Array<Array<[number,number]>>}}
+ */
+export function relationRings(relation, wayNodes, nodes) {
+  const byRole = { outer: [], inner: [] };
+  for (const member of relation.members || []) {
+    if (member.type !== 'way') continue;
+    const ids = wayNodes.get(member.ref);
+    if (!ids || ids.length < 2) continue;
+    (member.role === 'inner' ? byRole.inner : byRole.outer).push(ids);
+  }
+  const toCoords = (ids) => ids.map((id) => nodes.get(id)).filter(Boolean);
+  return {
+    outer: joinRings(byRole.outer).map(toCoords).filter((ring) => ring.length >= 4),
+    inner: joinRings(byRole.inner).map(toCoords).filter((ring) => ring.length >= 4),
+  };
+}
+
+/** Join node-id chains end to end, either way round, into closed rings. */
+export function joinRings(chains) {
+  const rings = [];
+  const left = chains.map((chain) => [...chain]);
+  while (left.length > 0) {
+    let ring = left.pop();
+    while (ring[0] !== ring.at(-1)) {
+      const end = ring.at(-1);
+      const next = left.findIndex((chain) => chain[0] === end || chain.at(-1) === end);
+      if (next === -1) break;
+      const [chain] = left.splice(next, 1);
+      ring = ring.concat((chain[0] === end ? chain : chain.reverse()).slice(1));
+    }
+    if (ring.length >= 4 && ring[0] === ring.at(-1)) rings.push(ring);
+  }
+  return rings;
 }
 
 /**

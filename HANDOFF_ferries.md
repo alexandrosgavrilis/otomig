@@ -2,6 +2,8 @@
 
 Written Dec 18 2026, for the session that builds ferries. Read [HANDOFF.md](HANDOFF.md) first as always; this file is the brief for this one piece of work. **The open questions in §6 are Alex's to answer before or while building** — the ones marked *blocking* change what gets built.
 
+**Status, Dec 18 2026 (evening): built.** Ferries are the fifth playable mode. What was built, how, what was measured and what is left: **§8**. Every question in §6 is answered or taken at its default.
+
 ---
 
 ## 1. Where it stands
@@ -71,10 +73,10 @@ The drawing is 141 × 85 px with the ship 105 × 50 px inside it (x 15–119, y 
 | part | where in the drawing | size | colour in the drawing | in the game |
 | --- | --- | --- | --- | --- |
 | front block | x 15–35, centred | 21 long × 22 tall — half the hull's height | pale `#AEC7CC` | the line colour, lightened (`shade(color, +0.35)`) |
-| hull | x 25–119 | 42 tall, the back end rounded | `#79918B` | the line colour, outlined like other vehicles |
+| hull | x 28–119: the bow cut back in straight diagonals, (37, 21) to (28, 30) and (28, 55) to (37, 63), meeting the ramp; the stern tapering from x 102 to a point at x 119 | 42 tall | `#79918B` | the line colour, outlined like other vehicles |
 | load indicator | x 36–73, y 29–57 | 37 × 29 | dark `#2A4A53` | fills with the load, `shade(color, −0.4)`, as the other vehicles' bars do; empty shows the hull through it |
-| bridge | x 74–88 | 14 wide × **50 tall — overhangs the hull** above and below | `#546D71` | `shade(color, −0.25)`, outlined |
-| after-deck | x 89–119, rounded end | 31 long, 35 tall | a shade lighter `#849790` | `shade(color, +0.08)` |
+| bridge | x 73–88, y 17–67, corners a little rounded | 15 wide × **50 tall — overhangs the hull** above and below | `#546D71` | `shade(color, −0.25)`, outlined; the white direction chevron across it |
+| deck | x 95–114, y 25–59: a **square** block on the stern, its corners standing over the hull's taper; hull shows between it and the bridge (x 89–94) | 20 long, 35 tall | a shade lighter `#849790`, no outline | `shade(color, +0.08)` |
 
 **Size — decided (Q1):** a bus is 13 × 7 px at scale 1 (`CONSISTS.bus` in [render/shapes.js](render/shapes.js)); a ferry is **twice as long and twice as wide: 26 × 14**, at every zoom (the same `zoomScale` as every vehicle). The drawing is 2.5 : 1, so it is stretched to 1.86 : 1: scale its x by 26/105 and its y by 14/42 (the hull's height). The parts then come out at, in px at scale 1: front block 5.2 long × 7.3 tall; hull 14 tall; load indicator 9.2 × 9.7; bridge 3.5 wide × **16.7 tall** (still overhanging the 14 px hull); after-deck 7.7 long, 11.7 tall, rounded end.
 
@@ -189,11 +191,11 @@ Recommendations given where there is an obvious default.
 
 **Q1 — Size.** ~~Answered, Dec 18: twice as long and twice as wide as a bus, at every zoom~~ — §4.
 
-**Q2 — Colours.** In the game every vehicle is its line's colour. The drawing's greys mapped to shades of the line colour (table in §4) — agreed? Or keep the drawing's grey-green as a fixed ferry colour, with the line colour elsewhere (e.g. the bridge)?
+**Q2 — Colours.** ~~Answered, Dec 18: shades of the line colour, as §4's table maps them.~~
 
-**Q3 — Cars.** *Meganisi II* takes 60 cars; the game has no cars. Ignore them (capacity 300 people), or count car space as extra people? *Recommend ignore.*
+**Q3 — Cars.** *Meganisi II* takes 60 cars; the game has no cars. ~~Taken at the default: ignored, capacity 300 people.~~
 
-**Q4 — Direction mark.** Other vehicles carry a small white chevron for their direction of travel. The ferry's shape already shows its front — no chevron? *Recommend none.*
+**Q4 — Direction mark.** ~~Answered, Dec 18: the white chevron, stretched across the bridge's whole width, pointing to the bow.~~
 
 **Q5 — Drawing a route.** ~~Answered, Dec 18: automatic between the terminals, round islands and obstacles, at least 100 m from anything but a terminal (tunable, for marinas later)~~ — §5.3. Then confirmed: the approach corridor is **500 m** (raised from 300 m to be safe), and **piers and breakwaters count as obstacles** (Alex: by design they must).
 
@@ -204,17 +206,17 @@ Recommendations given where there is an obvious default.
 - only at existing piers or OSM ferry terminals (free, like existing railway, Phase 6); or
 - both: existing terminals cheap, new ones dear?
 
-**Q8 — Speed.** *Meganisi II* averages 9.1 knots door to door (17 km/h). Cruise ~11 knots (≈ 20 km/h) with a 180 s dwell would reproduce its 25-minute crossing. Use that, or something faster for play?
+**Q8 — Speed.** ~~Answered, Dec 18: **13 knots** (24 km/h), with the 180 s dwell.~~
 
-**Q9 — Lines: loop or out-and-back.** Buses and trams loop; metro and train run out and back. A ferry naturally shuttles out and back (Nydri–Spilia–Vathi and back). *Recommend out-and-back, closable into a loop like rail.*
+**Q9 — Lines: loop or out-and-back.** ~~Answered, Dec 18: out and back, closable into a loop like rail.~~
 
-**Q10 — Money.** Ferry ticket the same base fare as everything else (€1.50), or its own (Meganisi: €1.70)? And should the coverage subsidy be more generous for ferries, as the spec's lifeline origin suggests (e.g. a higher subsidy share on ferry running costs)?
+**Q10 — Money.** ~~Answered, Dec 18: **€1.70**, the Meganisi fare; and the subsidy depends on whether the ferry links different islands — different road networks. Alex: "if they are [connected by road] then do not provide subsidy. if they aren't then do."~~ Read as the lifeline rule (§8): **a ferry whose terminals stand on different road networks draws the coverage subsidy; one whose ends a road already joins does not.** If that reading is backwards, it is one line in `Economy.subsidisedRunningPerYear`.
 
-**Q11 — Beyond the region.** A ferry to a port outside the square (the mainland, another island) — like intercity trains calling from outside (Phase 6), or not at all for now? *Recommend not for now.*
+**Q11 — Beyond the region.** ~~Taken at the default: not for now.~~
 
 **Q12 — Lakes.** ~~Follows from the river rule~~: any water wide enough and large enough (§5.3) — the sea, rivers and lakes alike. Alex to confirm the two thresholds (minimum channel width, minimum water area) once they can be tried.
 
-**Q13 — Seasons.** The operator swaps vessels in January–February; the game's seasons already move population. Anything ferry-specific (fewer sailings in winter)? *Recommend nothing for now.*
+**Q13 — Seasons.** ~~Taken at the default: nothing ferry-specific.~~
 
 ---
 
@@ -228,3 +230,80 @@ Recommendations given where there is an obvious default.
 6. Tests (§5.9), then Alex's play-test on Lefkas.
 
 Acceptance, in the spirit of the phases' `ACCEPTANCE:` tests: on a real island import, a ferry line drawn between two shore terminals carries passengers across, they change to and from buses at the terminals, the money moves, and a reload restores it.
+
+---
+
+## 8. Built — Dec 18 2026
+
+Ferries are the fifth mode: **5** on the keyboard, the fifth toolbar button. Click two or more terminals; the game finds the way over the water. Acceptance holds, asserted on a synthetic island (`tests/ferries.js`, "ACCEPTANCE"): a ferry line between two shore terminals carries passengers across, they change to and from a bus at the terminal, the money moves, and a reload restores it.
+
+### The figures ([RESEARCH.md](RESEARCH.md), *Ferries*)
+
+| | | |
+| --- | --- | --- |
+| capacity | 300 | *Meganisi II* (§3) |
+| speed, dwell | 24 km/h (13 knots), 180 s | Alex, Q8 |
+| a boat | €12M | Jadrolinija's newest small ro-pax, €12–13M |
+| running | €1.5M a year | **an estimate** — no figure exists for a boat this small |
+| a terminal (ramp) | €1M | Agia Roumeli's ferry ramp, €0.82–1.07M |
+| fare | €1.70 a trip that crosses by ferry | Alex, Q10 |
+| catchment | 800 m | the placeholder, unchanged, on the ` panel |
+
+### How it works
+
+- **Water** — [build/water-routing.js](build/water-routing.js). All water on one 10 m grid: the sea from `region.sea` (else the height grid), lakes and rivers from `region.water`, river islands (`region.waterHoles`) and piers and breakwaters (`region.piers`, 10 m wide) stamped back as land. An exact Euclidean distance transform gives each water cell its **clearance**. Wide water (clearance ≥ `FERRY.MIN_CLEARANCE_M`, 100 m) is labelled in components; one counts if it reaches the region's edge or covers `MIN_WATER_AREA_KM2` (0.5 km²). Built once per region on first use (68 ms for a 5 km region), never saved.
+- **Terminals** — `Network.addTerminal`. On any road within `ROAD_SNAP_M` (80 m) of the click; water within `TERMINAL_SHORE_M` (60 m) of the road, the nearest being the **quay**; the road no higher than `RAMP_MAX_HEIGHT_M` (5 m); and the quay must lead out to counting wide water through its approach corridor. Refusals, in words: *Too far from the water*, *Too high above the sea for a ramp*, *No water wide enough for a ferry here*. The stop stands on the road (passengers walk to it like any stop); `stop.quay` is saved with it.
+- **Height** — `rampHeight`: the height grid bilinearly, **with the sea read as 0 m** rather than its settled −1 m (or real depth). The other reading the brief suggested, the lowest land within 30 m, is compared on Lefkada below.
+- **Routes** — `WaterMap.route`: A* on the 10 m grid, 8-connected, passable where clearance ≥ 100 m × min(1, distance to the nearer of the hop's two quays ÷ `APPROACH_M` 500 m). Steps near a bank cost up to `BANK_COST` (1) more, so boats keep mid-channel; the path is then pulled straight wherever a line stays passable. The segment runs road → quay → water → quay → road. Cached per quay pair and rules. No route: *No water route wide enough between those terminals.*
+- **Lines** — out and back, closable into a loop by clicking the first terminal (Q9); not draggable; no Build track; never skip a terminal.
+- **Leaving a ramp** (Alex, Dec 18 2026) — a ferry arrives bow first and stands with its bow at the quay; leaving, it backs away still facing the ramp, and once its bow is `FERRY.TURN_AT_M` (30 m) off it stops and turns round about its middle for `FERRY.TURN_S` (60 sim s, about 3 s at 1×) before sailing on bow first. In the sim the stop is `turnOf` in [sim/routing.js](sim/routing.js) and `vehicle.turnRemaining`; every timing counts it — a hop's seconds, the line's cycle and headway, the spacing hold, the grace check — and it is saved. The drawing is `ferryPose` in [render/overlay.js](render/overlay.js): the boat is drawn far longer than its metres, so it is shifted half its length out at the start of a hop and half short at the end, easing between, which puts the bow at each quay. Both on the ` panel. Drawn **dashed** in the line colour (`strokeDashedPath`), no side-of-road offset.
+- **The boat** — `drawFerry` in [render/shapes.js](render/shapes.js): every part placed by its pixels in Alex's drawing (`~/Downloads/Ferry.png`, 141 × 85), at 26 × 14 px, bow forward, load window filling from aft, and a white chevron across the bridge. **Read the drawing's pixels, not this table's first version:** it was drawn over a top-down photo of a real ferry, with a pointed stern and a square deck on it, as many real ferries have (Alex: many look as if they sail backwards; this design language just worked best). Two misreadings — a rounded stern, then a narrow rounded after-deck — were corrected against the pixels. Checked on a contact sheet at three scales, round a corner, and on the map.
+- **Money** — `Dot.ferryFarePaid`: a trip pays the base fare at its first boarding and the difference (€0.20) on its first ferry, so a trip by ferry pays €1.70 whatever else it rides; fare dodgers on Hard dodge it too. `Network.isLifeline(line)`: terminals on more than one road network (`RoadIndex.componentOf`). `Economy.subsidisedRunningPerYear` leaves out the running costs of ferries that are not lifelines; the panel shows *Lifeline subsidy: Yes/No* on a ferry line.
+- **Map** — piers and breakwaters drawn as land on the water, so the player sees what routes bend round; river islands too. **An island in a sea traced from elevation is now a hole in it** (`buildSeaPolygons` sorts rings by nesting) — HANDOFF.md §8 listed islands painted as sea as a known gap.
+- **Import** (`REGION.IMPORT_VERSION` 3, so cached regions re-fetch once): `man_made=pier|breakwater|groyne` ways, `waterway=riverbank` ways, and `natural=water` / `waterway=riverbank` **relations**, their members assembled into rings either way round (`relationRings`); inner rings become `region.waterHoles`. Ferry routes (`route=ferry`) and terminals (`amenity=ferry_terminal`) are not fetched: routing is automatic and terminals go where the rules allow.
+- **Main menu** — §5.8 as specified: a sea corner top left (23% of the width along the top, 42% of the height down the side), drawn in the scene's canvas over the street grid; a dashed half-circle ferry line bowing in towards the shore; a ferry sailing in from off screen, past the shore and out again. **It does not call** (Alex, Dec 18 2026: a real ferry never docks side-on, and in the game it never would), so there is no terminal in the corner, and the line's middle passes a boat's width clear of the shore. It goes on the narrow and portrait layouts. The browser suite checks its colour and that the shore stays left of the logo.
+- **Tuning panel** — a *Ferries* group (clearance, approach, smallest wide water, ramp height, ramp reach) read whenever a terminal is placed or a route found; and under *Money*, the ferry's running cost, fare, boat price and ramp price; under *Demand*, its catchment.
+
+### Measured on a real coast: Lefkada
+
+Imported Dec 18 2026 with `tools/import-region.js 20.71 38.69 6` (overpass-api.de answered 502; VK's mirror served it): 6 km, 37 s, 4,764 road edges, 14,186 residents, sea from OSM's coastline, 11 water rings, **29 pier lines and 31 pier areas**. Then, offline:
+
+| | |
+| --- | --- |
+| water map, 601 × 601 cells at 10 m | **78 ms**; wide water labelled in 43 ms (6 components, 2 counting) |
+| road nodes that would take a terminal | **187** of 4,710, on two road networks (Lefkada; Meganisi at the region's south-east corner); refused: 152 too high, 3 no wide water, the rest too far from the water |
+| **Nydri → Meganisi** | **5.58 km** (5.39 km straight), round the Geni peninsula, in 128 ms. Nydri's quay is accepted among its piers |
+| routes found | 8–270 ms; the slowest are the ones that fail, which search all the water they can reach |
+| Vlychó Bay | **a ferry inside it cannot get out at 100 m.** The bay is wide water big enough on its own, so terminals in it are accepted and a line across it works (1.6 km), but its mouth — the narrows by Nydri — opens only at a clearance of **50 m or less** (about 100 m wide). Nydri → Meganisi would still run at up to 247 m |
+
+**Close to sea level, the two readings the brief suggested.** Of 342 road nodes within 60 m of water, the height grid read bilinearly with the sea as 0 m passes 190 as low enough (≤ 5 m); the lowest land cell within 30 m passes 233. They disagree on 49, nearly all roads the first reads at 5–9 m and the second at 1–4 m. **The first is what the game uses — the stricter, approved by Alex (Dec 18 2026):** on a 30 m grid the second lets a cliff road through on the strength of one low cell at its foot. *Highest road a ramp goes down from* on the panel is the lever if a harbour front is refused in play.
+
+For Alex, with Lefkas: try a line from Nydri to Meganisi; and a terminal in Vlychó Bay, which will connect only within the bay until *Ferries keep from land* comes down to 50 m.
+
+### One free ferry line — Alex's answer to the cost of a ferry
+
+**The finding:** a ferry line costs two ramps and a boat, **€14M**, honest for the *Meganisi II* class. Normal's capital is €500 a resident with a €5M floor, so the test island (12,500 people) starts with €6.25M and, with all three loans, still cannot buy one; Hard has €1.25M.
+
+**Alex's rule (Dec 18 2026):** *"If a region has sufficiently low population and has separate from each other road networks then it should qualify for one free ferry line."* Built as:
+
+- **Who:** a region with at most `FERRY.FREE_LINE_MAX_RESIDENTS` year-round residents — **30,000**, where Normal's capital stops reaching €14M — and more than one road network. On the ` panel as *A free ferry line up to*.
+- **Which line:** the first ferry line to link two road networks. Decided *before* the linking terminal is paid for (`Game.wouldClaimFreeFerry`), so even Hard can build it; then `claimFreeFerry` pays back the ramps bought for it and makes its first boat free — bought or still to buy. A line along one coast, extended to the island, becomes the free one and gets everything back.
+- **What stays paid:** running it, its upkeep, any further boat or ramp, and every other ferry line.
+- **No way to profit:** a free ramp (`stop.granted`) and the free boat (`line.grantedBoats`) refund nothing when bulldozed or sold. Undoing the terminal that made the line free takes the gift back (`revokeFreeFerry`), and Cancel nets to zero. With the free line bulldozed, the region may have another.
+- **Seen:** a green FREE tag on the Ferry button while it is to be had (its tooltip says what for), *Free ferry line — its ramps and first boat cost nothing* on the click that earns it, *Built free* on the line's panel. Saved with the game.
+
+Lefkada (14,186 residents; Lefkada and Meganisi) qualifies, so Nydri–Meganisi is free there.
+
+### Known gaps
+
+- **"Different road networks" is judged inside the region.** Two places a road joins only outside the square (or by a causeway the import missed) count as separate, and their ferry as a lifeline — and as the free line. A stray piece of road cut off by the region's edge is a network too, so the FREE tag can show on a region with no island; the grant itself still needs a line that reaches it.
+- **Routes keep the rules they were found under.** Changing the clearance on the panel applies to the next terminal or route; drawn lines keep their way until a stop is added or moved.
+- **The ferry fare does not change demand.** Demand scales with the fare slider's multiplier only; the extra €0.20 a trip by ferry pays is not in the elasticity.
+- **Narrow water by design.** 100 m from each bank means a channel about 200 m wide; Lefkada's canal and most rivers are closed to ferries until the value is lowered.
+- **Water relations can be large.** A big lake's or river's multipolygon is fetched whole, members outside the region included. Not yet tried on a region with a real river (none of the Greek test regions has one); the Danube, the Rhine or the Thames would be the test.
+- **Not on a real import in the browser.** The Lefkada figures above are offline, from a real import; drawing a line there by hand is Alex's play-test.
+- **A route that does not exist is the slowest to find**: the search covers all the water it can reach — 270 ms at 6 km, so perhaps 1.5–2 s on a 15 km region, felt on the click. A cheap pre-check (do the two quays reach the same wide water?) would answer most of them at once; not done, because a corridor can join two stretches of wide water and the check has to allow for it.
+
+### Tests
+
+`tests/ferries.js`, 92 logic assertions: the water map, clearance, wide water, terminals accepted and refused for each reason, the route round the headland and the breakwater sampled every 5 m, closing a loop, no route through narrow water, the lifeline and the fare, the free ferry line (built on Hard's €1.25M, the second line paying, a coast line becoming free, nothing refunded, undo and Cancel, who qualifies, a reload), the import's new data, the island hole, the drawing, the turn off the ramp (where, how long, the heading at each phase, the timings), and the acceptance run. Browser: the menu's sea corner, the fifth button and the 5 key, and on the island region served in the fixture's place — the FREE tag there and gone once used, a cliff refused in words, a line drawn by clicks, dashes sampled along it, the boat found by its colours (`tests/screenshots/19-ferry.png`).

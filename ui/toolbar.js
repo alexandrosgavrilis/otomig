@@ -9,10 +9,11 @@
  * clicking the line's first stop again finishes it; Extend line picks the
  * stop's line; Bulldoze removes it.
  *
- * All four modes are enabled. **Build track** is the one tool that belongs to
+ * All five modes are enabled. **Build track** is the one tool that belongs to
  * only some of them: metro and train are built in two steps — track first,
  * then lines on it — so the tool is disabled for bus and tram, which ride on
- * roads that already exist.
+ * roads that already exist, and for ferries, which sail the way the game
+ * finds between the terminals the player clicks.
  *
  * **Dragging a segment** is the one gesture that is not a click. Press on the
  * line between two stops, drag, release: for a bus that forces a different
@@ -22,12 +23,12 @@
  */
 
 import { STRINGS } from './strings.js';
-import { MODES, COSTS, BUILD, INPUT, PLAYABLE_MODES, PLANNED_MODES } from '../config.js';
+import { MODES, COSTS, BUILD, INPUT, PLAYABLE_MODES, PLANNED_MODES, isRail, isRoad } from '../config.js';
 import { formatMoney } from '../sim/economy.js';
 
 export const TOOLS = ['newLine', 'extendLine', 'editStops', 'buildTrack', 'bulldoze'];
 const MODE_LIST = PLAYABLE_MODES;
-const RAIL_MODES = ['metro', 'train'];
+const RAIL_MODES = PLAYABLE_MODES.filter(isRail);
 
 export function mountToolbar(root, game, { onChange, onToggleLayer }) {
   const state = {
@@ -111,8 +112,15 @@ export function mountToolbar(root, game, { onChange, onToggleLayer }) {
     onChange?.(state);
   });
 
+  const ferryButton = modes.querySelector('button[data-mode="ferry"]');
   /** Show the draft bar only while something is being drawn, saying what. */
   function update() {
+    // While the region's free ferry line is still to be had, its button says so.
+    const hint = game.freeFerryAvailable?.() ? STRINGS.toolbar.freeFerry : '';
+    if (ferryButton && ferryButton.title !== hint) {
+      ferryButton.title = hint;
+      ferryButton.classList.toggle('gift', Boolean(hint));
+    }
     const drawing = Boolean(game.draft || game.trackDraft);
     if (draftBar.hidden === drawing) draftBar.hidden = !drawing;
     if (!drawing) return;
@@ -252,6 +260,7 @@ export function wireMapInteraction(map, game, toolbar, { onFeedback, onSelect })
       if (!game.draft) game.startLine(state.mode);
       const result = game.extendDraft(lon, lat, stopReach);
       if (result.error) refuse(result.error, event.point);
+      else if (result.granted) onFeedback?.(STRINGS.build.freeFerry, event.point);
     } else if (state.tool === 'extendLine') {
       if (!state.extendTarget) {
         const line = hitStop ? game.network.lines.get(hitStop.lines[0]) : null;
@@ -264,6 +273,7 @@ export function wireMapInteraction(map, game, toolbar, { onFeedback, onSelect })
       }
       const result = game.extendDraft(lon, lat, stopReach);
       if (result.error) refuse(result.error, event.point);
+      else if (result.granted) onFeedback?.(STRINGS.build.freeFerry, event.point);
       if (result.finished) state.extendTarget = null;
     } else if (state.tool === 'bulldoze') {
       // Section by section: a stop goes, and each line through it is joined
@@ -296,6 +306,7 @@ export function wireMapInteraction(map, game, toolbar, { onFeedback, onSelect })
       if (!hitStop && line && game.insertionAt(line, lon, lat, reach)) {
         const result = game.insertStopAt(line, lon, lat, reach);
         if (result.error) refuse(result.error, event.point);
+        else if (result.granted) onFeedback?.(STRINGS.build.freeFerry, event.point);
         game.insertHover = null;
         return;
       }
@@ -489,8 +500,9 @@ export function segmentAt(game, lon, lat, maxDistM, { includeRail = false } = {}
   let best = null;
   let bestDist = maxDistM;
   for (const line of game.network.lines.values()) {
-    // A metro or train line follows its track; there is nothing to drag it to.
-    if (!includeRail && RAIL_MODES.includes(line.mode)) continue;
+    // A metro or train line follows its track, and a ferry the way the game
+    // found it over the water: there is nothing to drag either to.
+    if (!includeRail && !isRoad(line.mode)) continue;
     const near = game.network.segmentNear(line, lon, lat, bestDist);
     if (!near) continue;
     // On a loop the final segment closes back to the first stop.

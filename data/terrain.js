@@ -195,10 +195,11 @@ export function traceLevel(values, cols, rows, level) {
  * marching squares returns closed rings with no open ends to stitch. The coast
  * is clipped one cell inside the bbox, which is invisible at any play zoom.
  *
- * Known limit: a land island sitting inside a sea area comes back as its own
- * ring rather than a hole in the sea ring, so it would be painted as sea. Real
- * 15 km regions rarely contain one, and the fix (ring containment tests) is not
- * worth the code until a region needs it.
+ * A land island inside a sea area comes back as a ring of its own, inside the
+ * sea's; rings are sorted by how many others contain them, so an island is a
+ * hole in the sea around it and a pond below sea level on the island a sea of
+ * its own again. Until ferries (Dec 18 2026) islands were painted as sea —
+ * rare enough then, and exactly the place ferries are for.
  *
  * @param {import('../model/region.js').Grid} terrain
  * @param {import('../model/region.js').LocalFrame} frame
@@ -222,13 +223,27 @@ export function buildSeaPolygons(terrain, frame) {
   // hypothetical: reclaimed coast and polder read as a plateau of exact zeros
   // in elevation data, and a flat valley floor does the same. Offsetting the
   // trace makes "exactly sea level" count as land.
-  const rings = traceLevel(padded, pc, pr, REGION.SEA_LEVEL_M - 0.5);
-  const features = [];
+  // A speck of sea (or of land) a few cells across is noise at sea level.
+  const rings = traceLevel(padded, pc, pr, REGION.SEA_LEVEL_M - 0.5)
+    .filter((traced) => traced.length >= 4 && Math.abs(ringArea(traced)) >= REGION.SEA_MIN_RING_CELLS);
 
-  for (const traced of rings) {
-    if (traced.length < 4) continue;
-    // A speck of sea a few cells across is noise at sea level, not a pond.
-    if (Math.abs(ringArea(traced)) < REGION.SEA_MIN_RING_CELLS) continue;
+  // How many rings hold each one. Even: a sea. Odd: an island in the sea
+  // that holds it most closely — the smallest of those it is inside.
+  const areas = rings.map((ring) => Math.abs(ringArea(ring)));
+  const holders = rings.map((ring, i) => rings
+    .map((_, j) => j)
+    .filter((j) => j !== i && areas[j] > areas[i] && insideRing(ring[0], rings[j])));
+  const polygons = new Map();
+  rings.forEach((ring, i) => { if (holders[i].length % 2 === 0) polygons.set(i, [toLonLat(ring)]); });
+  rings.forEach((ring, i) => {
+    if (holders[i].length % 2 === 0) return;
+    const host = holders[i].filter((j) => holders[j].length === holders[i].length - 1)
+      .sort((a, b) => areas[a] - areas[b])[0];
+    polygons.get(host)?.push(toLonLat(ring));
+  });
+
+  /** Smooth a traced ring and put it in lon/lat, closed, as GeoJSON wants. */
+  function toLonLat(traced) {
     // Round off the 30 m staircase. Chaikin keeps a ring closed and inside
     // its original outline, so the coast moves by well under a cell.
     let ring = traced;
@@ -236,17 +251,26 @@ export function buildSeaPolygons(terrain, frame) {
     // Undo the one-cell pad, then cell coordinates → metres → lon/lat.
     const coords = ring.map(([gx, gy]) =>
       frame.toLonLat((gx - 1 + 0.5) * cellM, (gy - 1 + 0.5) * cellM));
-    // Close the ring; GeoJSON polygons require it.
     const first = coords[0], last = coords[coords.length - 1];
     if (first[0] !== last[0] || first[1] !== last[1]) coords.push(first);
-    if (coords.length < 4) continue;
-    features.push({
-      type: 'Feature',
-      geometry: { type: 'Polygon', coordinates: [coords] },
-      properties: {},
-    });
+    return coords;
   }
+
+  const features = [...polygons.values()]
+    .filter(([outer]) => outer.length >= 4)
+    .map((coordinates) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates }, properties: {} }));
   return { type: 'FeatureCollection', features };
+}
+
+/** Is a point inside a ring (even-odd), in the ring's own units? */
+function insideRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 /** Signed area of a ring in its own units (cells here). */

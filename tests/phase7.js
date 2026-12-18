@@ -1,6 +1,6 @@
 /**
  * After Phase 6 — what a dot means, timetables, flows, and the ferry
- * groundwork (HANDOFF.md §16 and §17).
+ * groundwork (HANDOFF.md §16 and §17), since built (tests/ferries.js).
  *
  * Imported by tests/run.js; `check` and `near` are passed in.
  */
@@ -197,15 +197,14 @@ export function runPhase7Tests(check, near) {
   runStopPairs(check, near);
   runConsists(check, near);
 
-  // ─── Ferry groundwork ───────────────────────────────────────────────────
+  // ─── Ferry groundwork, now built (tests/ferries.js has the rest) ──────────
   {
-    check('four modes are playable, in keyboard order',
-      PLAYABLE_MODES.join() === 'bus,tram,metro,train');
-    check('ferry is planned, not playable, and kept out of MODES so nothing meets it half-built',
-      PLANNED_MODES.includes('ferry') && !PLAYABLE_MODES.includes('ferry') && !('ferry' in MODES));
-    check('the ferry placeholders are all there for the phase that builds it',
-      ['capacity', 'cruiseKmh', 'dwellS', 'vehicleCost', 'runningPerYear', 'terminalCost',
-        'catchmentM'].every((key) => FERRY[key] > 0));
+    check('five modes are playable, in keyboard order, and none is only planned',
+      PLAYABLE_MODES.join() === 'bus,tram,metro,train,ferry' && PLANNED_MODES.length === 0);
+    check('the ferry has its figures: the Meganisi II\'s 300 people, 13 knots, a ramp and a boat priced',
+      MODES.ferry.capacity === 300 && Math.abs(MODES.ferry.cruiseKmh - 13 * 1.852) < 0.2
+        && COSTS.STOP.ferry > 0 && COSTS.VEHICLE.ferry > 0 && COSTS.RUNNING_PER_VEHICLE_YEAR.ferry > 0
+        && FERRY.MIN_CLEARANCE_M === 100 && FERRY.APPROACH_M === 500);
   }
 }
 

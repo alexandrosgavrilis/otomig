@@ -9,10 +9,13 @@
  * rather than doing it per frame.
  */
 
-import { MODES, DEMAND, COSTS, LINE_PALETTE, VEHICLES, BUILD } from '../config.js';
+import {
+  MODES, DEMAND, COSTS, LINE_PALETTE, VEHICLES, BUILD, FERRY, isRail, isRoad, isWater,
+} from '../config.js';
 import { buildTrack, buildRailTrack, onStreetCost } from '../build/track-geometry.js';
 import { RoadCorridors } from '../build/rail-roads.js';
 import { TrackGraph, canRunOn } from '../build/track-routing.js';
+import { waterMapFor } from '../build/water-routing.js';
 
 let nextId = 1;
 const newId = (prefix) => `${prefix}${nextId++}`;
@@ -35,15 +38,13 @@ export function reserveIds(ids) {
   }
 }
 
-/** @typedef {'bus'|'tram'|'metro'|'train'} Mode */
+/** @typedef {'bus'|'tram'|'metro'|'train'|'ferry'} Mode */
 
 /** Which price a rail station pays, by the structure of the track it sits on. [spec] */
 const STATION_PRICE = {
   metro: { tunnel: 'underground', atGrade: 'atGrade', bridge: 'elevated' },
   train: { tunnel: 'tunnel', atGrade: 'atGrade', bridge: 'elevated' },
 };
-
-const isRail = (mode) => mode === 'metro' || mode === 'train';
 
 /** One key for a road edge, whichever way it is walked. */
 const edgeKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
@@ -57,7 +58,8 @@ export class Stop {
    * @param {number} lon
    * @param {number} lat
    * @param {number|string} node what this stop is snapped to: a road-graph
-   *   node index for bus and tram, a track sample key for metro and train
+   *   node index for bus, tram and a ferry terminal, a track sample key for
+   *   metro and train
    * @param {string} name
    * @param {string} [structure] for a station, the structure of the track
    *   under it — which decides its price
@@ -83,6 +85,17 @@ export class Stop {
      * both ways.
      */
     this.heading = heading;
+    /**
+     * For a ferry terminal, where the boat ties up: the water nearest its
+     * road, [lon, lat]. The stop stands on the road; the ramp runs down to
+     * this. Null for every other stop.
+     */
+    this.quay = null;
+    /**
+     * Built free, as part of the region's free ferry line: a refund gives
+     * nothing back for it.
+     */
+    this.granted = false;
     /** Line ids calling here. */
     this.lines = [];
     /** Interchange id, or null when this stop stands alone. */
@@ -199,6 +212,10 @@ export class Line {
     this.skipEmptyStops = VEHICLES.SKIP_EMPTY_STOPS.includes(mode);
     /** Hold vehicles at stops to keep them evenly spread. */
     this.keepSpacing = true;
+    /** The region's free ferry line (`Game.claimFreeFerry`), its ramps and first boat free. */
+    this.free = false;
+    /** How many of its vehicles were free: selling one gives nothing back. */
+    this.grantedBoats = 0;
     /**
      * Via-points, one per segment that has been dragged off its default route,
      * keyed `"fromStopId>toStopId"`.
@@ -229,11 +246,11 @@ export class Line {
    * True when the line closes back on its first stop. A bus or tram line
    * always does, as in Cities: Skylines: from its last stop it heads back to
    * its first, so a line up a road and back down it is its stops up one side
-   * and then down the other. A metro or train line runs out and back on its
-   * two-way track unless the player closes it.
+   * and then down the other. A metro, train or ferry line runs out and back
+   * unless the player closes it.
    */
   get loop() {
-    return isRail(this.mode) ? this.closed : this.stops.length >= 2;
+    return isRoad(this.mode) ? this.stops.length >= 2 : this.closed;
   }
 
   get capacity() { return MODES[this.mode].capacity; }
@@ -254,7 +271,9 @@ export class Line {
    */
   get cycleSeconds() {
     const travel = (this.lengthM / 1000) / this.cruiseKmh * 3600;
-    const once = travel + this.stops.length * this.dwellS;
+    // A ferry also turns round once each hop, leaving each ramp.
+    const turns = isWater(this.mode) ? FERRY.TURN_S * (this.loop ? this.stops.length : this.stops.length - 1) : 0;
+    const once = travel + this.stops.length * this.dwellS + turns;
     return this.loop ? once : 2 * once;
   }
 
@@ -333,6 +352,16 @@ export class Network {
     return this._trackGraph;
   }
 
+  /**
+   * Where ferries may sail and their terminals stand. Lazy, like the
+   * corridors: built the first time a ferry is drawn, never by a game
+   * without one.
+   * @returns {import('../build/water-routing.js').WaterMap|null}
+   */
+  get water() {
+    return this.region ? waterMapFor(this.region, this.frame) : null;
+  }
+
   /** Road corridors for the rail-and-roads rules. Lazy: a bus game never needs them. */
   get corridors() {
     if (!this._corridors && this.region) {
@@ -362,6 +391,7 @@ export class Network {
    */
   addStop(lon, lat, mode, reuseM = BUILD.STOP_REUSE_M) {
     if (isRail(mode)) return this.addStation(lon, lat, mode);
+    if (isWater(mode)) return this.addTerminal(lon, lat, reuseM);
 
     // On the road where it was clicked, not at the nearest node — which on a
     // main road can be a side street's (see RoadIndex.snapToRoad).
@@ -412,6 +442,84 @@ export class Network {
     this.recomputeInterchanges();
     this.touch();
     return { stop, reused: false };
+  }
+
+  /**
+   * Place a ferry terminal: a ramp where a road comes down to the water
+   * (HANDOFF_ferries.md §5.2). It stands on the road clicked, so people walk
+   * to it along the streets like any stop, and only where that road is low
+   * enough, near enough the water, and the water leads out to water wide
+   * enough for a ferry. Any road will do: players do not learn road classes.
+   *
+   * @returns {{stop: Stop, reused: boolean}|{error: string}}
+   */
+  addTerminal(lon, lat, reuseM = BUILD.STOP_REUSE_M) {
+    const reach = Math.max(reuseM, FERRY.TERMINAL_REUSE_M);
+    const existing = this.stopNear(lon, lat, reach, 'ferry');
+    if (existing) return { stop: existing, reused: true };
+
+    const spot = this.terminalSpot(lon, lat);
+    if (spot.error) return spot;
+    const again = this.stopNear(spot.lon, spot.lat, FERRY.TERMINAL_REUSE_M, 'ferry');
+    if (again) return { stop: again, reused: true };
+
+    const node = this.roadIndex.nodeAt(spot.snapped);
+    const [stopLon, stopLat] = this.roadIndex.nodeLonLat(node);
+    const stop = new Stop('ferry', stopLon, stopLat, node, spot.snapped.name || 'Harbour');
+    stop.quay = spot.quay;
+    this.stops.set(stop.id, stop);
+    this.recomputeInterchanges();
+    this.touch();
+    return { stop, reused: false };
+  }
+
+  /**
+   * Where a terminal clicked here would stand, and where its boats would
+   * tie up — or why it cannot: no road near, no water near the road, the
+   * road too high above the sea, or no water wide enough out from it.
+   * Nothing is built.
+   * @returns {{snapped:Object, lon:number, lat:number, quay:[number,number]}|{error:string}}
+   */
+  terminalSpot(lon, lat) {
+    const snapped = this.roadIndex.snapToRoad(lon, lat, 'ferry', FERRY.ROAD_SNAP_M);
+    if (!snapped) return { error: 'tooFarFromRoad' };
+    const water = this.water;
+    if (!water) return { error: 'tooFarFromWater' };
+    const [x, y] = this.frame.toLocal(snapped.lon, snapped.lat);
+    const found = water.terminalAt(x, y);
+    if (found.error) return { error: found.error };
+    return { snapped, lon: snapped.lon, lat: snapped.lat, quay: this.frame.toLonLat(...found.quay) };
+  }
+
+  /**
+   * Does this ferry line link places no road joins — an island and the
+   * mainland, say? Its terminals then stand on different road networks,
+   * and it is a lifeline: the only kind of ferry the coverage subsidy pays
+   * for (Alex, Dec 18 2026). A ferry beside a road that already joins its
+   * ends is not.
+   */
+  isLifeline(line) {
+    return isWater(line.mode) && this.networksOf(line).size > 1;
+  }
+
+  /**
+   * The road network a terminal clicked here would stand on — an existing
+   * terminal's, if the click would use it — or null where none could go.
+   */
+  terminalNetworkAt(lon, lat, reuseM = BUILD.STOP_REUSE_M) {
+    const existing = this.stopNear(lon, lat, Math.max(reuseM, FERRY.TERMINAL_REUSE_M), 'ferry');
+    if (existing) return this.roadIndex.componentOf(existing.node);
+    const spot = this.terminalSpot(lon, lat);
+    if (spot.error) return null;
+    const { snapped } = spot;
+    return this.roadIndex.componentOf(snapped.node ?? this.roadIndex.graph.edges[snapped.edge].a);
+  }
+
+  /** The road networks a line's stops stand on. */
+  networksOf(line) {
+    return new Set(line.stops.map((id) => this.stops.get(id))
+      .filter((stop) => stop && typeof stop.node === 'number')
+      .map((stop) => this.roadIndex.componentOf(stop.node)));
   }
 
   // ─── Names ────────────────────────────────────────────────────────────────
@@ -485,6 +593,13 @@ export class Network {
       const snapped = this.trackGraph.snap(lon, lat, mode, BUILD.STATION_SNAP_M);
       return snapped && { node: snapped.key, lon: snapped.lon, lat: snapped.lat, structure: snapped.kind };
     }
+    if (isWater(mode)) {
+      // A terminal that could not be built is no spot at all, so the rubber
+      // band turns red before the click rather than after it.
+      const spot = this.terminalSpot(lon, lat);
+      return spot.error ? null : { node: spot.snapped.node, lon: spot.lon, lat: spot.lat,
+        structure: 'atGrade', quay: spot.quay, snapped: spot.snapped };
+    }
     // `node` is null where the stop would split a road; `snapped` makes it.
     const snapped = this.roadIndex.snapToRoad(lon, lat, mode);
     return snapped && { node: snapped.node, lon: snapped.lon, lat: snapped.lat, structure: 'atGrade',
@@ -552,16 +667,20 @@ export class Network {
 
   /**
    * Append a stop to a line's end. A bus or tram line re-routes its way back
-   * to the first stop from the new end; for a metro or train line, clicking
-   * its own first stop closes it into a loop instead.
+   * to the first stop from the new end; for a metro, train or ferry line,
+   * clicking its own first stop closes it into a loop instead.
    *
    * @returns {{ok: true}|{error: string}}
    */
   extendLine(line, stop) {
     if (line.closed) return { error: 'lineIsLoop' };
-    if (isRail(line.mode) && line.stops.length >= 3 && stop.id === line.stops[0]) {
+    if (!isRoad(line.mode) && line.stops.length >= 3 && stop.id === line.stops[0]) {
       line.closed = true;
-      if (!this.rebuildSegments(line)) { line.closed = false; this.rebuildSegments(line); return { error: 'noTrackPath' }; }
+      if (!this.rebuildSegments(line)) {
+        line.closed = false;
+        this.rebuildSegments(line);
+        return { error: Network.noPathError(line.mode) };
+      }
       this.touch();
       return { ok: true };
     }
@@ -577,7 +696,7 @@ export class Network {
     const stop = this.stops.get(stopId);
     if (stop) stop.lines = stop.lines.filter((id) => id !== line.id);
 
-    // A closed metro or train loop needs three stops.
+    // A closed metro, train or ferry loop needs three stops.
     if (line.stops.length < 3) line.closed = false;
     this.rebuildSegments(line);
     this.touch();
@@ -597,10 +716,15 @@ export class Network {
       line.stops.splice(afterIndex + 1, 1);
       stop.lines = stop.lines.filter((id) => id !== line.id);
       this.rebuildSegments(line);
-      return { error: isRail(line.mode) ? 'noTrackPath' : 'noRoadPath' };
+      return { error: Network.noPathError(line.mode) };
     }
     this.touch();
     return { ok: true };
+  }
+
+  /** What to say when a mode cannot get between two stops. */
+  static noPathError(mode) {
+    return isRail(mode) ? 'noTrackPath' : isWater(mode) ? 'noWaterRoute' : 'noRoadPath';
   }
 
   deleteLine(lineId) {
@@ -650,6 +774,7 @@ export class Network {
       const path = this.trackGraph.path(from.node, to.node, line.mode);
       return path ? { ...path, onTrack: true } : null;
     }
+    if (isWater(line.mode)) return this.waterRoute(from, to);
 
     const via = this.viaFor(line, from, to);
 
@@ -683,6 +808,28 @@ export class Network {
   }
 
   /**
+   * A ferry's way between two terminals: down the ramp from the road to the
+   * quay, across the water as the game finds it, up the other ramp. The
+   * player never draws it (Alex, Dec 18 2026); it goes round islands,
+   * headlands, piers and breakwaters, and refuses water too narrow.
+   */
+  waterRoute(from, to) {
+    const water = this.water;
+    if (!water || !from.quay || !to.quay) return null;
+    const a = this.frame.toLocal(from.quay[0], from.quay[1]);
+    const b = this.frame.toLocal(to.quay[0], to.quay[1]);
+    const found = water.route(a, b);
+    if (!found) return null;
+    const points = [[from.lon, from.lat], ...found.points.map(([x, y]) => this.frame.toLonLat(x, y)),
+      [to.lon, to.lat]];
+    // The ramps, road to quay at each end: the boat is drawn at the quay,
+    // and turns round a little way out from the one it leaves.
+    const ramps = [this.frame.distance(from.lon, from.lat, from.quay[0], from.quay[1]),
+      this.frame.distance(to.lon, to.lat, to.quay[0], to.quay[1])];
+    return { points, lengthM: found.lengthM + ramps[0] + ramps[1], onWater: true, ramps };
+  }
+
+  /**
    * What a line's track costs to build.
    *
    * A bus pays nothing: it drives on roads that already exist. A tram pays the
@@ -692,8 +839,8 @@ export class Network {
    */
   trackCostOf(line) {
     // Rail track is bought with the Build track tool, before any line runs on
-    // it, so drawing a line on it costs nothing more.
-    if (isRail(line.mode) || !COSTS.TRACK_PER_KM[line.mode]) return 0;
+    // it, so drawing a line on it costs nothing more. The sea is free.
+    if (!isRoad(line.mode) || !COSTS.TRACK_PER_KM[line.mode]) return 0;
     let total = 0;
     let onStreetM = 0;
     const laid = new Set();

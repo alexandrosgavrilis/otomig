@@ -28,7 +28,7 @@
  * cached until the network changes.
  */
 
-import { ROUTING } from '../config.js';
+import { ROUTING, FERRY, isWater } from '../config.js';
 import { MinHeap } from '../build/road-routing.js';
 
 /** @typedef {{lineId:string, direction:number, fromStop:string, toStop:string}} Leg */
@@ -263,7 +263,31 @@ export function stopOrder(line, direction) {
 export function hopSeconds(line, direction, i) {
   const segment = segmentFor(line, direction, i);
   const travel = segment ? (segment.lengthM / 1000) / line.cruiseKmh * 3600 : 0;
-  return travel + line.dwellS;
+  return travel + turnOf(line, direction, i).seconds + line.dwellS;
+}
+
+/**
+ * Where on hop `i` a ferry stops to turn round, metres into the hop, and for
+ * how long: backing off the ramp it left, FERRY.TURN_AT_M out from the quay
+ * — or halfway, on a hop too short for that. No turn for anything else.
+ * @returns {{at:number, seconds:number}}
+ */
+export function turnOf(line, direction, i) {
+  if (!isWater(line.mode)) return { at: Infinity, seconds: 0 };
+  const segment = segmentFor(line, direction, i);
+  if (!segment) return { at: Infinity, seconds: 0 };
+  const ramp = rampsOf(segment, direction)[0];
+  return { at: Math.min(ramp + FERRY.TURN_AT_M, segment.lengthM / 2), seconds: FERRY.TURN_S };
+}
+
+/**
+ * A ferry segment's two ramps — road to quay — as the hop runs: the one it
+ * leaves, then the one it reaches. Direction 1 walks the segment backwards.
+ * @returns {[number, number]} metres
+ */
+export function rampsOf(segment, direction) {
+  const [from, to] = segment?.ramps ?? [0, 0];
+  return direction === 1 ? [to, from] : [from, to];
 }
 
 /**

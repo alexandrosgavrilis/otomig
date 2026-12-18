@@ -12,7 +12,7 @@
  */
 
 import { MODES, COSTS, VEHICLES } from '../config.js';
-import { stopOrder, hopSeconds, segmentFor } from './routing.js';
+import { stopOrder, hopSeconds, segmentFor, turnOf } from './routing.js';
 
 let nextVehicleId = 1;
 
@@ -32,6 +32,8 @@ export class Vehicle {
     this.progress = 0;
     /** Sim seconds of dwell left; 0 means moving. */
     this.dwellRemaining = 0;
+    /** A ferry: sim seconds left turning round off a ramp; 0 when not turning. */
+    this.turnRemaining = 0;
     /** @type {import('./passengers.js').Dot[]} */
     this.passengers = [];
     /** Set for the tick in which the vehicle reaches a stop. */
@@ -89,11 +91,26 @@ export function stepVehicle(vehicle, line, simSeconds, frame) {
     updatePose(vehicle, line, frame);
     return;
   }
+  if (vehicle.turnRemaining > 0) {
+    vehicle.turnRemaining = Math.max(0, vehicle.turnRemaining - simSeconds);
+    updatePose(vehicle, line, frame);
+    return;
+  }
 
   const segment = segmentFor(line, vehicle.direction, vehicle.hop);
   const hopLength = segment?.lengthM ?? 0;
   const metresPerSecond = (line.cruiseKmh * 1000) / 3600;
+  const before = vehicle.progress;
   vehicle.progress += metresPerSecond * simSeconds;
+
+  // A ferry backed off its ramp far enough: it stops here to turn round.
+  const turn = turnOf(line, vehicle.direction, vehicle.hop);
+  if (before < turn.at && vehicle.progress >= turn.at) {
+    vehicle.progress = turn.at;
+    vehicle.turnRemaining = turn.seconds;
+    updatePose(vehicle, line, frame);
+    return;
+  }
 
   if (vehicle.progress >= hopLength) {
     // Arrived at the next stop.
@@ -120,6 +137,7 @@ function turnAround(vehicle, line) {
     vehicle.hop = 0;
   }
   vehicle.progress = 0;
+  vehicle.turnRemaining = 0;
 }
 
 /** Recompute lon/lat and bearing from the hop and progress. */
@@ -300,7 +318,10 @@ export function phaseOf(vehicle, line, cycle) {
   for (const h of cycle.hops) {
     if (h.direction === vehicle.direction && h.hop === vehicle.hop) {
       const metresPerSecond = (line.cruiseKmh * 1000) / 3600;
-      return elapsed - vehicle.dwellRemaining + vehicle.progress / metresPerSecond;
+      // A ferry past its turn has spent the turn too, or what of it is done.
+      const turn = turnOf(line, vehicle.direction, vehicle.hop);
+      const turned = vehicle.progress >= turn.at ? turn.seconds - (vehicle.turnRemaining ?? 0) : 0;
+      return elapsed - vehicle.dwellRemaining + vehicle.progress / metresPerSecond + turned;
     }
     elapsed += h.seconds;
   }
@@ -323,12 +344,23 @@ function placeAt(vehicle, line, cycle, phase) {
   // instead, as before, placed vehicles unevenly once the two directions of
   // a line stopped being mirror images (a bus turning round at each end).
   const metresPerSecond = (line.cruiseKmh * 1000) / 3600;
-  const driving = hopLength / metresPerSecond;
+  // A ferry's hop is driving to its turn, turning, then driving on.
+  const turn = turnOf(line, direction, hop);
+  const driving = hopLength / metresPerSecond + turn.seconds;
   if (offset <= driving || seconds <= driving) {
     vehicle.direction = direction;
     vehicle.hop = hop;
-    vehicle.progress = Math.min(hopLength, offset * metresPerSecond);
     vehicle.dwellRemaining = 0;
+    vehicle.turnRemaining = 0;
+    const toTurn = turn.at / metresPerSecond;
+    if (offset < toTurn) {
+      vehicle.progress = Math.min(hopLength, offset * metresPerSecond);
+    } else if (offset < toTurn + turn.seconds) {
+      vehicle.progress = turn.at;
+      vehicle.turnRemaining = toTurn + turn.seconds - offset;
+    } else {
+      vehicle.progress = Math.min(hopLength, (offset - turn.seconds) * metresPerSecond);
+    }
     return;
   }
   // Part-way through the dwell: standing at the stop, at the start of the
@@ -337,6 +369,7 @@ function placeAt(vehicle, line, cycle, phase) {
   vehicle.direction = next.direction;
   vehicle.hop = next.hop;
   vehicle.progress = 0;
+  vehicle.turnRemaining = 0;
   vehicle.dwellRemaining = seconds - offset;
 }
 
@@ -386,7 +419,7 @@ export function secondsToStop(vehicle, line, stopId, maxHops = 2) {
   const order = stopOrder(line, vehicle.direction);
   if (vehicle.hop >= order.length - 1) return Infinity;
 
-  let seconds = vehicle.dwellRemaining;
+  let seconds = vehicle.dwellRemaining + (vehicle.turnRemaining ?? 0);
   const metresPerSecond = (line.cruiseKmh * 1000) / 3600;
 
   for (let i = 0; i < maxHops; i++) {
@@ -396,6 +429,9 @@ export function secondsToStop(vehicle, line, stopId, maxHops = 2) {
     const hopLength = segment?.lengthM ?? 0;
     const remaining = i === 0 ? Math.max(0, hopLength - vehicle.progress) : hopLength;
     seconds += remaining / metresPerSecond;
+    // A turn still ahead on this hop.
+    const turn = turnOf(line, vehicle.direction, hop);
+    if (i > 0 || vehicle.progress < turn.at) seconds += turn.seconds;
     if (order[hop + 1] === stopId) return seconds;
     seconds += line.dwellS;
   }

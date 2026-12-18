@@ -9,10 +9,20 @@
  * line runs down a street whatever the screen size. Most run off the edges
  * or under the menu's corner; a tram line that ends on screen has a terminus,
  * and its trams turn back there as real double-ended trams do.
+ *
+ * In the top-left corner, opposite the buttons, a small triangle of sea
+ * (Alex, Dec 18 2026): a dashed ferry line bows in from the open sea towards
+ * its shore and out again, and a ferry sails along it, passing by without
+ * calling — a real ferry never docks side-on, so it does not pretend to.
+ * Lines on the street grid pass under it. It keeps
+ * clear of the logo, and goes on the narrow and portrait layouts, where the
+ * logo spans the top of the screen.
  */
 
 import { COLORS, RENDER } from '../config.js';
-import { strokePath, drawLinePattern, drawStop, drawVehicle, drawWaiting } from './shapes.js';
+import {
+  strokePath, strokeDashedPath, drawLinePattern, drawStop, drawVehicle, drawWaiting,
+} from './shapes.js';
 
 /** The sample network. `stops` are fractions of the way along each path. */
 const LINES = [
@@ -29,7 +39,16 @@ const LINES = [
 ];
 
 /** Speed along the line, in grid cells a second, by mode. */
-const SPEED = { bus: 1.1, tram: 1.3, metro: 2.2, train: 2.6 };
+const SPEED = { bus: 1.1, tram: 1.3, metro: 2.2, train: 2.6, ferry: 0.9 };
+
+/**
+ * The sea corner: how far it reaches along the top edge and down the left,
+ * as fractions of the screen. The logo starts at 30% across and 3% down, so
+ * the shore crosses the logo's top well short of it.
+ */
+const SEA = { top: 0.23, left: 0.42 };
+/** The layout where the menu's corner gives way to a band, as in style.css. */
+const NARROW = '(max-width: 760px), (max-aspect-ratio: 1/1)';
 /** Seconds a vehicle stands at a stop. */
 const DWELL_S = 1.1;
 
@@ -45,6 +64,8 @@ export function mountMenuScene(canvas, { signal } = {}) {
   let height = 0;
   let cell = 40;
   let lines = [];
+  /** The sea corner and its ferry, or null where there is no room for it. */
+  let sea = null;
 
   /** Size the canvas to the screen, then lay the network out on its grid. */
   function layout() {
@@ -78,6 +99,49 @@ export function mountMenuScene(canvas, { signal } = {}) {
       });
       return { ...spec, points, lengths, length, stops, vehicles };
     });
+    sea = globalThis.matchMedia?.(NARROW).matches ? null : seaCorner(sea);
+  }
+
+  /**
+   * The triangle of sea, and a ferry line across it: a half circle whose
+   * ends stand on the top and left edges and whose middle passes just off
+   * the shore, the boat clear of it. Past the ends it runs on straight, off
+   * screen, where the ferry waits out of sight before coming in again.
+   */
+  function seaCorner(previous) {
+    const tw = SEA.top * width;
+    const lh = SEA.left * height;
+    const shore = Math.hypot(tw, lh);
+    // The shore's outward normal, and how far out the half circle's chord
+    // sits so its middle passes a boat's half-width and a little off the shore.
+    const nx = lh / shore;
+    const ny = tw / shore;
+    const toShore = (tw * lh) / shore;
+    const clear = 7 * (cell / 28) * 1.8 + 8;
+    const reach = (toShore - clear) / (shore / 2 + toShore);
+    const a = [reach * tw, 0];
+    const b = [0, reach * lh];
+    const radius = Math.hypot(a[0] - b[0], a[1] - b[1]) / 2;
+    const centre = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const startAngle = Math.atan2(a[1] - centre[1], a[0] - centre[0]);
+    const offscreen = cell * 4;
+    const points = [[a[0] - nx * offscreen, a[1] - ny * offscreen]];
+    for (let i = 0; i <= 32; i++) {
+      // Bowing outward, towards the shore.
+      const angle = startAngle + Math.PI * (i / 32);
+      points.push([centre[0] + Math.cos(angle) * radius, centre[1] + Math.sin(angle) * radius]);
+    }
+    points.push([b[0] - nx * offscreen, b[1] - ny * offscreen]);
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const length = lengths.at(-1);
+    const was = previous?.vehicle;
+    return {
+      mode: 'ferry', color: '#19A6A6', tw, lh, points, lengths, length,
+      vehicle: { at: was ? (was.at / previous.length) * length : offscreen * 0.4, load: was?.load ?? 0.4 },
+    };
   }
 
   /** Point and heading at a distance along a line. */
@@ -98,6 +162,7 @@ export function mountMenuScene(canvas, { signal } = {}) {
 
   /** Move every vehicle on by `dt` seconds, standing a while at each stop. */
   function step(dt) {
+    if (sea) stepFerry(dt);
     for (const line of lines) {
       for (const stop of line.stops) {
         // People gather at every stop until a vehicle takes them.
@@ -128,6 +193,38 @@ export function mountMenuScene(canvas, { signal } = {}) {
         }
       }
     }
+  }
+
+  /** The ferry: in from the open sea, past the shore, and out again. */
+  function stepFerry(dt) {
+    const ferry = sea.vehicle;
+    ferry.at += SPEED.ferry * cell * dt;
+    if (ferry.at > sea.length) { ferry.at -= sea.length; ferry.load = 0.2 + 0.6 * Math.random(); }
+  }
+
+  /** The sea corner, over the street grid and the lines under it. */
+  function drawSea(scale, lineWidth) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(sea.tw, 0);
+    ctx.lineTo(0, sea.lh);
+    ctx.closePath();
+    ctx.fillStyle = COLORS.water;
+    ctx.fill();
+    // The shore, edged in ink like the buttons' corner.
+    ctx.beginPath();
+    ctx.moveTo(sea.tw, 0);
+    ctx.lineTo(0, sea.lh);
+    ctx.strokeStyle = COLORS.stopStroke;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+
+    strokeDashedPath(ctx, sea.points, sea.color, lineWidth);
+    const ferry = sea.vehicle;
+    drawVehicle(ctx, (ahead) => { const p = along(sea, ferry.at + ahead); return [p.x, p.y]; },
+      'ferry', sea.color, ferry.load, scale * 1.8);
   }
 
   function draw() {
@@ -174,6 +271,7 @@ export function mountMenuScene(canvas, { signal } = {}) {
         drawVehicle(ctx, poseAt, line.mode, line.color, vehicle.load, scale * 1.8);
       }
     }
+    if (sea) drawSea(scale, lineWidth);
   }
 
   let last = performance.now();

@@ -15,7 +15,7 @@
 import { buildingChunkCount, REGION } from '../config.js';
 import { LocalFrame, squareBbox, chunkBbox, serialiseRegion } from '../model/region.js';
 import {
-  fetchChunkAdaptive, parseResponses, buildGraph, wayRing,
+  fetchChunkAdaptive, parseResponses, buildGraph, wayRing, relationRings,
   buildMainQuery, buildBuildingQuery,
 } from './overpass.js';
 import { buildHeightGrid, buildContours } from './terrain.js';
@@ -40,6 +40,9 @@ const STEPS = [
   { key: 'terrain', label: 'Fetching elevation', weight: 0.15 },
   { key: 'contours', label: 'Tracing contours', weight: 0.1 },
 ];
+
+/** Two lon/lat points at the same place: a way that closes on itself. */
+const samePlace = (a, b) => a[0] === b[0] && a[1] === b[1];
 
 self.onmessage = async (event) => {
   try {
@@ -125,7 +128,23 @@ export async function importRegion(request, onProgress) {
   }));
   const water = parsed.waterWays
     .map((way) => wayRing(way, parsed.nodes))
-    .filter((ring) => ring.length >= 4);
+    .filter((ring) => ring.length >= 4 && samePlace(ring[0], ring.at(-1)));
+  // Big lakes and rivers come as multipolygons: their rings, and their islands.
+  const waterHoles = [];
+  for (const relation of parsed.waterRelations) {
+    const { outer, inner } = relationRings(relation, parsed.wayNodes, parsed.nodes);
+    water.push(...outer);
+    waterHoles.push(...inner);
+  }
+  // Piers and breakwaters, which ferries keep clear of: a closed way is an
+  // area, an open one a line.
+  const piers = { lines: [], areas: [] };
+  for (const way of parsed.obstacleWays) {
+    const points = wayRing(way, parsed.nodes);
+    if (points.length < 2) continue;
+    if (points.length >= 4 && samePlace(points[0], points.at(-1))) piers.areas.push(points);
+    else piers.lines.push(points);
+  }
   onProgress('graph', 1, 1);
 
   // 3. Buildings OSM never mapped, from Overture's ML footprints — only in
@@ -207,6 +226,8 @@ export async function importRegion(request, onProgress) {
     rail,
     stations,
     water,
+    waterHoles,
+    piers,
     ...(sea ? { sea } : {}),
     buildings: outlines,
     terrain,

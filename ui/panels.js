@@ -19,7 +19,7 @@
 import { STRINGS } from './strings.js';
 import { formatMoney, CATEGORIES } from '../sim/economy.js';
 import { fareFactor } from '../sim/demand.js';
-import { COSTS, MODES, INCOME, LOANS, INTERCITY, VEHICLES } from '../config.js';
+import { COSTS, MODES, INCOME, LOANS, INTERCITY, VEHICLES, isRail, isWater } from '../config.js';
 
 /**
  * @param {{onChange?: () => void, onFocus?: (stop: object, panelWidth: number) => void}} options
@@ -363,6 +363,12 @@ function lineHtml(game, line) {
         <span>${(line.ridersNow * game.passengersPerDot).toLocaleString()} / ${(line.vehicles.length * capacity).toLocaleString()}</span></div>
       <div class="row" title="${STRINGS.clocks.perDay}"><span>${STRINGS.panel.ridersPerDay}</span>
         <span>${Math.round(line.ridersPerDay).toLocaleString()}</span></div>
+      ${isWater(line.mode) ? `
+        <div class="row" title="${STRINGS.panel.lifelineHint}"><span>${STRINGS.panel.lifeline}</span>
+          <span>${game.network.isLifeline(line) ? STRINGS.panel.yes : STRINGS.panel.no}</span></div>` : ''}
+      ${line.free ? `
+        <div class="row" title="${STRINGS.panel.freeLineHint}"><span>${STRINGS.panel.freeLine}</span>
+          <span>${STRINGS.panel.yes}</span></div>` : ''}
     </div>
 
     <div class="rows">
@@ -394,8 +400,8 @@ function stopHtml(game, stop) {
 
   return `
     <header>
-      <h3>${stop.mode === 'metro' || stop.mode === 'train'
-        ? `${STRINGS.toolbar[stop.mode]} ${STRINGS.panel.station}` : STRINGS.panel.stop}</h3>
+      <h3>${isRail(stop.mode) ? `${STRINGS.toolbar[stop.mode]} ${STRINGS.panel.station}`
+        : isWater(stop.mode) ? STRINGS.panel.terminal : STRINGS.panel.stop}</h3>
       <button type="button" data-act="close" class="icon">×</button>
     </header>
 
@@ -412,7 +418,7 @@ function stopHtml(game, stop) {
           totals.served === false ? ` · ${STRINGS.panel.notServed}` : ''}</span></div>
       <div class="row"><span>${STRINGS.panel.interchange}</span>
         <span>${game.network.changesAt(stop) ? STRINGS.panel.yes : STRINGS.panel.no}</span></div>
-      ${stop.mode === 'metro' || stop.mode === 'train' ? `
+      ${isRail(stop.mode) ? `
         <div class="row"><span>${STRINGS.panel.structure}</span>
           <span>${STRINGS.panel.structureNames[stop.structure] || stop.structure}</span></div>` : ''}
     </div>

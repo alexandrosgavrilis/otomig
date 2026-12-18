@@ -18,8 +18,8 @@ import {
   reviveRegion, settleSea,
 } from '../model/region.js';
 import {
-  parseResponses, buildGraph, classifyBuilding, fetchChunk, wayRing,
-  buildMainQuery, buildBuildingQuery,
+  parseResponses, buildGraph, classifyBuilding, fetchChunk, fetchChunkAdaptive, wayRing,
+  buildMainQuery, buildBuildingQuery, overpassServers, resetOverpassServers,
 } from '../data/overpass.js';
 import { processBuildings } from '../model/population.js';
 import { tileXY, tileNW, buildContours, buildSeaPolygons, sampleTilesToGrid } from '../data/terrain.js';
@@ -34,6 +34,7 @@ import { runPhase5Tests } from './phase5.js';
 import { runPhase6Tests } from './phase6.js';
 import { runPhase7Tests, runSaveFileTests } from './phase7.js';
 import { runMusicTests } from './music.js';
+import { runFerryTests } from './ferries.js';
 
 let passed = 0;
 const failures = [];
@@ -193,6 +194,7 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
   // produced completely empty regions this way — no roads, no buildings, no
   // error — and reached the screen as a blank blue map. Stub `fetch` and prove
   // the remark is treated as a failure.
+  resetOverpassServers();
   const realFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
@@ -225,7 +227,9 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
 
 {
   // A 429 is rate limiting, not size — waiting genuinely helps, so it must
-  // keep the full retry ladder rather than the small "too heavy" budget.
+  // keep the full retry ladder rather than the small "too heavy" budget:
+  // every server asked, round after round.
+  resetOverpassServers();
   const realFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
@@ -237,14 +241,16 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
   } catch { /* expected */ } finally {
     globalThis.fetch = realFetch;
   }
+  const servers = overpassServers([23.7, 37.9, 23.8, 38.0]).length;
   check('a 429 keeps the full retry ladder — waiting is the right response',
-    calls === REGION.OVERPASS_RETRY_MAX + 1,
-    `${calls} attempts, expected ${REGION.OVERPASS_RETRY_MAX + 1}`);
+    calls === (REGION.OVERPASS_RETRY_MAX + 1) * servers,
+    `${calls} attempts, expected ${(REGION.OVERPASS_RETRY_MAX + 1) * servers}`);
 }
 
 {
   // A 504 means "too big for me". Give up quickly so fetchChunkAdaptive can
   // subdivide, rather than re-asking for the same oversized box four times.
+  resetOverpassServers();
   const realFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
@@ -261,6 +267,82 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
     `${calls} attempts, budget ${REGION.OVERPASS_HEAVY_RETRY_MAX + 1}`);
   check('...but is still retried at least once, since 504s are often transient',
     calls >= 2, `${calls} attempts`);
+}
+
+// ─── Overpass: every public server, in turn ───────────────────────────────────
+
+{
+  // Alex, Dec 18 2026: overpass-api.de answered 502 all day. A busy or broken
+  // server is passed over at once for the next, and the one that answers is
+  // asked first from then on.
+  const box = [23.7, 37.9, 23.8, 38.0];
+  const servers = overpassServers(box);
+  check('several public servers may be asked, the main one first',
+    servers.length >= 5 && servers[0] === 'https://overpass-api.de/api/interpreter', servers.join(' '));
+  check('a server holding only Europe is asked for a Greek region',
+    servers.includes('https://ovp.dresel.systems/api/interpreter'));
+  check('…but not for one near Moscow, nor across the Mediterranean in Tunis',
+    !overpassServers([37.5, 55.6, 37.7, 55.8]).some((url) => url.includes('dresel'))
+      && !overpassServers([10.1, 36.7, 10.3, 36.9]).some((url) => url.includes('dresel')));
+  check('the North American one for a region in Ohio, and no other part-world server',
+    overpassServers([-83.1, 39.9, -82.9, 40.1]).filter((url) => url.includes('dresel')).join()
+      === 'https://ovp.dresel.systems/api-na/interpreter');
+
+  const realFetch = globalThis.fetch;
+  const realDelay = REGION.OVERPASS_RETRY_MS;
+  REGION.OVERPASS_RETRY_MS = 1;
+  const ok = { ok: true, status: 200, json: async () => ({ elements: [{ type: 'node', id: 1, lon: 0, lat: 0 }] }) };
+  try {
+    resetOverpassServers();
+    let asked = [];
+    globalThis.fetch = async (url) => {
+      asked.push(url);
+      return url === servers[0] ? { ok: false, status: 502, json: async () => ({}) } : ok;
+    };
+    const logs = [];
+    const json = await fetchChunk(box, (message) => logs.push(message));
+    check('a busy server (502) is passed over at once for the next',
+      json.elements.length === 1 && asked.length === 2 && asked[1] === servers[1], asked.join(' '));
+    check('…and the player is told which, in words', logs.some((message) => message.includes('busy')), logs.join(' | '));
+    asked = [];
+    await fetchChunk(box);
+    check('…the one that answered is asked first next time', asked[0] === servers[1], asked.join(' '));
+
+    // A 200 that is an HTML error page, as private.coffee gave that day.
+    resetOverpassServers();
+    asked = [];
+    globalThis.fetch = async (url) => {
+      asked.push(url);
+      if (url === servers[0]) return { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } };
+      return ok;
+    };
+    await fetchChunk(box);
+    check('a server answering HTML instead of JSON is passed over too', asked.length === 2);
+
+    // Everything down: say so, and do not split the box into four.
+    resetOverpassServers();
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw new TypeError('Failed to fetch'); };
+    let message = '';
+    try { await fetchChunkAdaptive(box); } catch (error) { message = String(error.message); }
+    check('with every server down, the import says so in words',
+      message.includes('Every Overpass server is busy or down'), message);
+    check('…having asked each the full ladder of rounds, without splitting the box',
+      calls === (REGION.OVERPASS_RETRY_MAX + 1) * servers.length, `${calls} requests`);
+
+    // A query every server refuses is wrong, and is not asked again.
+    resetOverpassServers();
+    calls = 0;
+    globalThis.fetch = async () => { calls++; return { ok: false, status: 400, json: async () => ({}) }; };
+    message = '';
+    try { await fetchChunk(box); } catch (error) { message = String(error.message); }
+    check('a query every server refuses (400) fails at once, not round after round',
+      calls === servers.length && message.includes('400'), `${calls} requests: ${message}`);
+  } finally {
+    globalThis.fetch = realFetch;
+    REGION.OVERPASS_RETRY_MS = realDelay;
+    resetOverpassServers();
+  }
 }
 
 // ─── Overpass parsing ─────────────────────────────────────────────────────────
@@ -627,6 +709,7 @@ runPhase6Tests(check, near);
 runPhase7Tests(check, near);
 await runSaveFileTests(check, near);
 runMusicTests(check, near);
+runFerryTests(check, near);
 
 // ─── report ───────────────────────────────────────────────────────────────────
 
