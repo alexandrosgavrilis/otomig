@@ -27,6 +27,8 @@ The spec ([Open Transit On Map Info Game — Build Prompt & Design Spec.md](Open
 - The dark rectangle in the middle (not the one that overhangs) is the **load indicator**: it fills as the bus's dark bar does.
 - **Front to the left** of the drawing, back to the right.
 - **Ferry lines are dashed on the sea** (Q6 answered).
+- **Size (Q1, answered):** at every zoom, **twice as long and twice as wide as a bus** — 26 × 14 px at scale 1, scaled with zoom exactly as other vehicles are. Real ferries are bigger still, but more would look odd in the game.
+- **Routes (Q5, answered):** found **automatically between the terminals** the player clicks, **routing intelligently round islands and other obstacles**, keeping **at least 100 m from anything that isn't a terminal**. That distance is a tunable: it may need lowering later so boats can dock in marinas.
 - **Ferries may also run on sufficiently large rivers** — decided algorithmically (§5.3, *Which water is wide enough*). Q12 (lakes) follows from the same rule.
 - **The main menu changes a little** — §5.8: a small light-blue sea triangle in the top-left corner, opposite the corner with the menu buttons, with a dashed semicircular ferry line and a ferry coming in from the open sea and leaving again. **It must not cover the logo, and the logo does not move.**
 
@@ -73,7 +75,7 @@ The drawing is 141 × 85 px with the ship 105 × 50 px inside it (x 15–119, y 
 | bridge | x 74–88 | 14 wide × **50 tall — overhangs the hull** above and below | `#546D71` | `shade(color, −0.25)`, outlined |
 | after-deck | x 89–119, rounded end | 31 long, 35 tall | a shade lighter `#849790` | `shade(color, +0.08)` |
 
-**Size:** a bus is 13 × 7 px at scale 1 (`CONSISTS.bus` in [render/shapes.js](render/shapes.js)). "Twice the size": **26 px long**. The drawing is 2.5 : 1 hull length to height, a bus 1.86 : 1, so either the ferry is 26 × 10.4 (the drawing's proportions, 12.4 with the bridge) or 26 × 14 (twice the bus both ways) — see question Q1.
+**Size — decided (Q1):** a bus is 13 × 7 px at scale 1 (`CONSISTS.bus` in [render/shapes.js](render/shapes.js)); a ferry is **twice as long and twice as wide: 26 × 14**, at every zoom (the same `zoomScale` as every vehicle). The drawing is 2.5 : 1, so it is stretched to 1.86 : 1: scale its x by 26/105 and its y by 14/42 (the hull's height). The parts then come out at, in px at scale 1: front block 5.2 long × 7.3 tall; hull 14 tall; load indicator 9.2 × 9.7; bridge 3.5 wide × **16.7 tall** (still overhanging the 14 px hull); after-deck 7.7 long, 11.7 tall, rounded end.
 
 **How to add it:** a `ferry` entry in `CONSISTS` — one rigid piece, so its own body kind, e.g. `{ body: 'ferry', length: 26 }` — and a branch in `carPath`/`drawVehicle` that draws the five parts in the piece's local frame (front = +x, so the drawing is mirrored: its left is our +x). The load fill clips to the indicator rectangle instead of the whole outline. The direction chevron: none in the drawing — Q4. Everything else (placed by its two ends on the route, `poseAlongRoute`, turning at the end of a line) already works for any mode.
 
@@ -103,10 +105,17 @@ The counterpart of `RoadIndex.stopPath` for roads and track routing for rail. To
 - **Seeding from OSM:** `route=ferry` ways are the real crossings, as existing rail seeds track (Phase 6). The Overpass query ([data/overpass.js](data/overpass.js)) has no ferry clause today; adding one is a new import field → bump `REGION.IMPORT_VERSION`, which re-fetches every cached region once when next chosen (as after HANDOFF §18). `amenity=ferry_terminal` nodes could likewise suggest terminal spots.
 - How the player draws a route is Q5.
 
+**Routing — decided (Q5):** automatic between the terminals clicked; round islands, headlands and anything else in the way; **never closer than 100 m to anything that isn't a terminal** (`MIN_FERRY_CLEARANCE_M`, a tunable — Alex expects to lower it one day so ferries can dock in marinas). "Anything" is land first; OSM piers and breakwaters (`man_made=pier`, `man_made=breakwater`) are worth adding as obstacles, since they jut into exactly the water a ferry approaches through — another query clause.
+
+- **The clearance is the rule below** (step 3), with the threshold set to 100 m rather than half a minimum width.
+- **But a terminal is on the shore**, by definition closer than 100 m to land. So near each terminal of the route being found, the requirement has to relax: an **approach corridor** — e.g. within 300 m of the terminal the needed clearance falls linearly from 100 m to 0 at the quay — so a boat can come in to its own terminal and nowhere else close to land. The corridor applies only to the two terminals of the hop being routed, not to others on the way.
+- **Consequence to tell Alex when it bites:** 100 m from each bank means a channel must be about **200 m wide**. Many rivers, and very likely Lefkada's canal, will be closed to ferries until the value is lowered; that is the setting doing its job, not a bug. The tuning panel slider is how to try smaller values.
+- **No route** (an enclosed lake, or a strait narrower than 200 m) → the hop is refused with its own words ("No water route wide enough"), as `noRoadPath` is for buses.
+
 **Which water is wide enough — rivers included (Alex, Dec 18 2026).** Ferries may run on sufficiently large rivers, not only the sea. The one rule that answers rivers, lakes, canals and the sea alike is **clearance**: how far a point of water is from the nearest shore.
 1. Rasterise all water — the sea mask, `region.sea`, and every water polygon (rivers and lakes) — onto one fine grid; the building occupancy grid's 10 m (`REGION.OCCUPANCY_CELL_M`) is a natural choice and is already the game's finest raster.
 2. A **distance transform** over it (two passes, chamfer or exact Euclidean, O(cells) — a 15 km region at 10 m is 2.25 M cells, done once at import or on first use and cached) gives each water cell its distance to land.
-3. A cell is **navigable** if that clearance is at least half a minimum channel width, e.g. `MIN_FERRY_WIDTH_M` 40 m → 20 m clearance — a tunable. A river narrower than that simply has no navigable cells.
+3. A cell is **navigable** if that clearance is at least `MIN_FERRY_CLEARANCE_M` — **100 m, Alex's figure (Q5)**, so a channel must be about 200 m wide; relaxed only in the approach corridors to the route's own terminals (above). A river narrower than that simply has no navigable cells.
 4. **Big enough as a whole**, so a wide pond does not qualify: keep only navigable components (flood fill) of at least some area, or connected to the open sea — e.g. a component of ≥ 0.5 km² or touching the region's edge. Another tunable.
 5. Route with A* over navigable cells, preferring clearance (cost rising near the banks keeps boats mid-channel), then smooth.
 
@@ -163,7 +172,7 @@ Alex, Dec 18 2026. The main menu ([ui/main-menu.js](ui/main-menu.js), its scene 
 
 Recommendations given where there is an obvious default.
 
-**Q1 — Size (the look).** "Twice the size of a bus": 26 px long, the drawing's own proportions (≈ 26 × 10.4 hull, 12.4 at the bridge)? Or twice both ways, 26 × 14, stretching the drawing's height? *Recommend the drawing's proportions.*
+**Q1 — Size.** ~~Answered, Dec 18: twice as long and twice as wide as a bus, at every zoom~~ — §4.
 
 **Q2 — Colours.** In the game every vehicle is its line's colour. The drawing's greys mapped to shades of the line colour (table in §4) — agreed? Or keep the drawing's grey-green as a fixed ferry colour, with the line colour elsewhere (e.g. the bridge)?
 
@@ -171,11 +180,7 @@ Recommendations given where there is an obvious default.
 
 **Q4 — Direction mark.** Other vehicles carry a small white chevron for their direction of travel. The ferry's shape already shows its front — no chevron? *Recommend none.*
 
-**Q5 — Drawing a route (blocking).** How does the player make a ferry line?
-- (a) click terminals; the route between each pair is found automatically over water — like bus stops; or
-- (b) click terminals and waypoints over the water — like *Build track*; or
-- (c) (a), with an optional drag to reroute, as trams drag off the road.
-*Recommend (a): the water pathfinder does the work, as roads do for buses.*
+**Q5 — Drawing a route.** ~~Answered, Dec 18: automatic between the terminals, round islands and obstacles, at least 100 m from anything but a terminal (tunable, for marinas later)~~ — §5.3. Still open within it: the approach corridor's length (300 m suggested), and whether piers and breakwaters count as obstacles.
 
 **Q6 — The line on the map.** ~~Answered, Dec 18: dashed on the sea~~ — §5.7.
 
@@ -200,7 +205,7 @@ Recommendations given where there is an obvious default.
 
 ## 7. Suggested order
 
-1. Alex answers Q1, Q5, Q7 (the rest have defaults).
+1. Alex answers Q7 — Q1 and Q5 are answered (the rest have defaults).
 2. Research the remaining costs (§3) into [RESEARCH.md](RESEARCH.md); write the figures (§5.1).
 3. The vehicle drawing (§4) and the dashed line (§5.7) — quick, visible, and checkable on a contact sheet like the consists of HANDOFF §43. Then the main menu's sea corner (§5.8), which needs only those two and no routing — a good early, visible piece.
 4. Water routing (§5.3), measured on a Lefkada import — the hard part.
