@@ -239,7 +239,10 @@ export class Line {
     this.vehicles = [];
     /** Cumulative counters, for the line panel. */
     this.ridersToday = 0;
-    this.ridersPerDay = 0;
+    /** Riders a day, averaged over `riderDays` (CLOCK.RIDERSHIP_CYCLES); null until a cycle is seen. */
+    this.ridersPerDay = null;
+    /** The last days' boardings, in dots, oldest first. */
+    this.riderDays = [];
   }
 
   /**

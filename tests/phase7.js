@@ -354,7 +354,24 @@ function runPlaytestFixes(check, near) {
       JSON.stringify(moved));
     const onOther = game.moveStop(middle, game.network.stops.get(line.stops[0]).lon,
       game.network.stops.get(line.stops[0]).lat);
-    check('#10 …but not onto another stop', onOther.error === 'stopThere');
+    check('#10 …but not onto another stop of its own line, which would call there twice',
+      onOther.error === 'alreadyOnLine' && line.stops.length === 3);
+    // Dropped on another line's stop on the same side: the two join (Alex,
+    // Dec 18 2026 — it used to be refused as "already a stop there").
+    const other = buildLine(game, [[2600, 3600], [3400, 3600]], 1);
+    const theirs = game.network.stops.get(other.stops[0]);
+    const mine = game.network.stops.get(line.stops[2]);
+    const balance = game.economy.balance;
+    const stops = game.network.stops.size;
+    const joined = game.moveStop(theirs, mine.lon, mine.lat);
+    check('#10 a stop dropped on another line\'s stop joins it: that line now calls there',
+      joined.ok && joined.joined === mine && other.stops[0] === mine.id
+        && mine.lines.includes(other.id) && mine.lines.includes(line.id), JSON.stringify(joined));
+    check('#10 …the stop it was is gone, refunded as a bulldozed stop',
+      !game.network.stops.has(theirs.id) && game.network.stops.size === stops - 1
+        && game.economy.balance >= balance + theirs.cost * 0.5 - 1, `${game.economy.balance - balance}`);
+    check('#10 …and the line is routed to its new stop', other.segments.length === 2
+      && game.frame.distance(...other.segments[0].points[0], mine.lon, mine.lat) < 1);
     const where = [middle.lon, middle.lat];
     const away = game.moveStop(middle, ...at(game, 150, 150));
     check('#10 …nor away from every road, and a refused move changes nothing',

@@ -362,7 +362,7 @@ function lineHtml(game, line) {
       <div class="row" title="${STRINGS.clocks.live}"><span>${STRINGS.panel.ridersNow}</span>
         <span>${(line.ridersNow * game.passengersPerDot).toLocaleString()} / ${(line.vehicles.length * capacity).toLocaleString()}</span></div>
       <div class="row" title="${STRINGS.clocks.perDay}"><span>${STRINGS.panel.ridersPerDay}</span>
-        <span>${Math.round(line.ridersPerDay).toLocaleString()}</span></div>
+        <span>${line.ridersPerDay === null ? '—' : Math.round(line.ridersPerDay).toLocaleString()}</span></div>
       ${isWater(line.mode) ? `
         <div class="row" title="${STRINGS.panel.lifelineHint}"><span>${STRINGS.panel.lifeline}</span>
           <span>${game.network.isLifeline(line) ? STRINGS.panel.yes : STRINGS.panel.no}</span></div>` : ''}

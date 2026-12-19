@@ -419,6 +419,7 @@ export function wireMapInteraction(map, game, toolbar, { onFeedback, onSelect })
       if (!cursor) return;
       const result = game.moveStop(stop, cursor[0], cursor[1]);
       if (result.error) refuse(result.error, event?.point);
+      else if (result.joined) onFeedback?.(STRINGS.build.stopsJoined, event?.point);
       else if (result.cost > 0) onFeedback?.(formatMoney(result.cost), event?.point);
       return;
     }

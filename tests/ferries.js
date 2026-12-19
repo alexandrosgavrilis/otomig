@@ -9,7 +9,7 @@
  */
 
 import { CLOCK, COSTS, FERRY, INCOME, DIFFICULTY } from '../config.js';
-import { Game } from '../sim/game.js';
+import { Game, rollRidership } from '../sim/game.js';
 import { Economy } from '../sim/economy.js';
 import { WaterMap, clearanceOf, rampHeight } from '../build/water-routing.js';
 import { LocalFrame } from '../model/region.js';
@@ -294,6 +294,12 @@ export function runFerryTests(check, near) {
     check('ACCEPTANCE: passengers cross by ferry and change to the bus',
       crossed.size > 0 && ferryBoardings > 0, `${crossed.size} on the bus after the ferry, ${ferryBoardings} ferry boardings`);
     check('ACCEPTANCE: and arrive', game.totals.arrived > 0);
+    // One boat of 300 can carry no more a day than its crossings allow.
+    const crossings = CLOCK.SERVICE_HOURS_PER_DAY * 3600 / (ferry.cycleSeconds / 2);
+    check('the ferry\'s riders a day are within what its boat can carry',
+      ferry.ridersPerDay !== null && ferry.ridersPerDay > 0
+        && ferry.ridersPerDay <= ferry.vehicles.length * 300 * crossings,
+      `${Math.round(ferry.ridersPerDay)} a day, at most ${Math.round(ferry.vehicles.length * 300 * crossings)}`);
     const ledger = { ...game.economy.lastMonth };
     for (const [key, value] of Object.entries(game.economy.month)) ledger[key] += value;
     check('ACCEPTANCE: the money moves — tickets in, a ferry\'s running out, a lifeline subsidy',
@@ -448,6 +454,26 @@ export function runFerryTests(check, near) {
     near('a hop\'s time counts its turn', withTurns.hop - without.hop, saved, 1e-9);
     near('…and so does the line\'s cycle, one turn a hop, out and back', withTurns.cycle - without.cycle, 2 * saved, 1e-9);
     near('…the same in the spacing\'s own reckoning', withTurns.ofCycle - without.ofCycle, 2 * saved, 1e-9);
+  }
+
+  // ─── Riders a day, for a line that comes round rarely ──────────────────
+  {
+    // A day shows 200 sim seconds; this line's cycle is 2,160. One boatload
+    // of 60 in one day read 19,440 a day (Alex, Dec 18 2026).
+    const line = { cycleSeconds: 2160, riderDays: [], ridersToday: 0 };
+    const days = [];
+    for (let day = 0; day < 30; day++) {
+      line.ridersToday = day % 11 === 3 ? 60 : 0;
+      rollRidership(line, 1);
+      days.push(line.ridersPerDay);
+    }
+    check('no figure until a whole cycle has been seen', days.slice(0, 10).every((value) => value === null));
+    check('…then an average over two cycles\' days, not one day\'s boatload',
+      days.slice(11).every((value) => value !== null && value < 3000), JSON.stringify(days.slice(10, 14)));
+    near('…which is the boatloads over the days seen', days.at(-1), (2 * 60 / 22) * CLOCK.DAILY_SCALE, 1e-6);
+    const bus = { cycleSeconds: 600, riderDays: [], ridersToday: 0 };
+    for (let day = 0; day < 3; day++) { bus.ridersToday = 4; rollRidership(bus, 1); }
+    near('a frequent bus is judged over a few days only', bus.ridersPerDay, 4 * CLOCK.DAILY_SCALE, 1e-6);
   }
 
   // ─── The boat as drawn ─────────────────────────────────────────────────

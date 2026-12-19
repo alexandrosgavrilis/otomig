@@ -432,6 +432,7 @@ export const STRINGS = {
 
   build: {
     insertStop: 'Insert a stop here',
+    stopsJoined: 'Joined: both lines now call here',
     freeFerry: 'Free ferry line — its ramps and first boat cost nothing',
     trackBuilt: 'Track built —',
     onStreet: 'on street',

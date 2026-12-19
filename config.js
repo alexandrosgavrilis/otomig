@@ -456,6 +456,17 @@ export const CLOCK = {
 
   /** Fixed simulation timestep, ms of real time. */
   TICK_MS: 50,
+
+  /**
+   * A line's riders per day are averaged over enough days to see this many
+   * of its full cycles, at most RIDERSHIP_MAX_DAYS. A day shows only 200 sim
+   * seconds, less than one round trip of an infrequent line, so a single day
+   * catches a whole boatload or nobody: a ferry carrying 60 read 19,440 a
+   * day, then 0 (Alex, Dec 18 2026). Until a full cycle has been seen, the
+   * panel shows no figure.
+   */
+  RIDERSHIP_CYCLES: 2,
+  RIDERSHIP_MAX_DAYS: 60,
 };
 
 // ─── Vehicles ─────────────────────────────────────────────────────────────────

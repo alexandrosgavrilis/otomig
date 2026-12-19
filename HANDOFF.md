@@ -90,7 +90,7 @@ Both would have reached Alex as a broken screen, and both were invisible to 272 
 ## 2. Testing
 
 ```bash
-npm test                            # 963 logic assertions, plain Node, no dependencies
+npm test                            # 971 logic assertions, plain Node, no dependencies
 npm run test:browser                # 241 assertions in real Chromium via Playwright
 npm run test:browser -- --headed    # ...and watch it
 npm run test:live                   # 25 assertions against a REAL import — hits live OSM services
@@ -1428,3 +1428,11 @@ Alex: overpass-api.de had been "pretty unavailable" all day — HTTP 502, *all q
 **Worth Alex's thought:** the FOSSGIS policy for overpass-api.de says the server is "for use by the OSM community only" and that apps which only consume OSM data are "strongly discouraged"; VK and Private.coffee both say any project may use them (Private.coffee asks for notice before large-scale use). The order still puts overpass-api.de first, as before; putting VK or Private.coffee first is a one-line change.
 
 Tests: 11 logic — the servers per region (Greece, Moscow, Tunis, Ohio), a 502 passed over and the answering server remembered, an HTML page passed over, a total outage reported in words without splitting, a 400 failing at once; the 429 and 504 tests restated per server. `test:live` counts requests to every server in the list.
+
+## 49. A stop dropped on another stop joins it — Dec 18 2026
+
+Alex: dragging a stop (Line / Stops) onto another line's stop said *There is already a stop there*, though nothing should stop them joining. That refusal was a safety rule from the first play-test (§18, #10), never a decision. **Now the two join** (`Game.joinStops`): every line through the dragged stop calls at the other instead, people waiting there walk across, and the dragged stop goes, refunded as a bulldozed one (nothing for a free ferry ramp). Tram track the new routes need is paid for and track no longer needed refunded; anything that cannot be routed or paid for puts everything back. The drag's ghost snaps onto the stop it will join, and the drop says *Joined: both lines now call here*. Still refused: joining two stops of **the same line**, which would make it call twice at one stop (*That stop is already on this line*). Same mode and same side of the road only, as before — a bus stop dropped on a tram stop stands beside it, and on the other side of the road it is a stop for the other direction. Tests: 3 logic (#10).
+
+## 50. Riders per day, averaged over a line's cycles — Dec 18 2026
+
+Alex: a ferry line's *Riders per day* "makes little sense" — 19,440, with 60 aboard. It was one day's boardings × 324 (§16's two clocks): a day shows 200 sim seconds of service, and a ferry's round trip is over half an hour, so a day caught a whole boatload (60 × 324 = 19,440, more than its one boat could carry in a day) or nobody (0). Right on average, nonsense on any one day — and the same for any infrequent line, a half-hourly island bus included. **Now `rollRidership`** ([sim/game.js](sim/game.js)) keeps each line's last days and averages those covering `CLOCK.RIDERSHIP_CYCLES` (2) of its cycles, up to `RIDERSHIP_MAX_DAYS` (60); until one whole cycle has been seen the panel shows **—**. A frequent bus is judged over a few days, a ferry over about twenty. The days are saved with the line. On the test island the ferry now reads about 2,000 a day. Money was never affected: it adds up over the month, which averages the same thing. Tests: 5 logic.

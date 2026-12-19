@@ -195,10 +195,7 @@ export class Game {
       this.demand.recoverDaily();
 
       // Roll each line's daily ridership so the panel has a stable figure.
-      for (const line of this.network.lines.values()) {
-        line.ridersPerDay = line.ridersToday * this.passengersPerDot * CLOCK.DAILY_SCALE;
-        line.ridersToday = 0;
-      }
+      for (const line of this.network.lines.values()) rollRidership(line, this.passengersPerDot);
     }
     if (this.clock.monthTicked) this.economy.endMonth();
   }
@@ -519,7 +516,71 @@ export class Game {
       || [...this.network.stops.values()].find((other) => other !== stop && other.mode === stop.mode
         && sameSide(other)
         && this.frame.distance(other.lon, other.lat, snapped.lon, snapped.lat) < BUILD.STOP_REUSE_M);
-    return { ...snapped, valid: !taken || taken === stop };
+    if (!taken || taken === stop) return { ...snapped, valid: true };
+    // Dropped on another stop: the two join, unless a line calls at both
+    // (Alex, Dec 18 2026 — it used to be refused as "already a stop there").
+    // The ghost stands on that stop, so it is plain which one.
+    return { ...snapped, lon: taken.lon, lat: taken.lat, heading: taken.heading,
+      valid: this.canJoinStops(stop, taken), joins: taken };
+  }
+
+  /**
+   * May a stop be joined into another — every line through it calling at
+   * the other instead? Not when a line already calls at both: it would call
+   * at one stop twice.
+   */
+  canJoinStops(stop, other) {
+    return other !== stop && other.mode === stop.mode
+      && !stop.lines.some((id) => other.lines.includes(id));
+  }
+
+  /**
+   * Join a stop into another, as dragging one onto the other asks: every
+   * line through it calls at the other instead, people waiting walk across,
+   * and the stop goes, refunded like a bulldozed one. Tram track the new
+   * routes need is paid for and track they no longer need refunded. Anything
+   * that cannot be routed or paid for puts everything back.
+   * @returns {{ok:true, cost:number, joined:Object}|{error:string}}
+   */
+  joinStops(stop, other) {
+    if (!this.canJoinStops(stop, other)) return { error: 'alreadyOnLine' };
+    const lines = stop.lines.map((id) => this.network.lines.get(id)).filter(Boolean);
+    const trackBefore = lines.map((line) => this.network.trackCostOf(line));
+    const swap = (from, to) => {
+      for (const line of lines) line.stops = line.stops.map((id) => (id === from.id ? to.id : id));
+    };
+    swap(stop, other);
+    const restore = (error) => {
+      swap(other, stop);
+      for (const line of lines) this.network.rebuildSegments(line);
+      return { error };
+    };
+    for (const line of lines) {
+      if (!this.network.rebuildSegments(line)) return restore(Network.noPathError(stop.mode));
+      const blocked = this.network.blockedError(line);
+      if (blocked) return restore(blocked);
+    }
+    const owed = lines.reduce((sum, line, i) => sum + this.network.trackCostOf(line) - trackBefore[i], 0);
+    if (owed > 0 && !this.economy.spend(owed, 'construction')) return restore('cannotAfford');
+    if (owed < 0) this.economy.refund(-owed);
+    lines.forEach((line, i) => {
+      line.trackCost = Math.max(0, line.trackCost + this.network.trackCostOf(line) - trackBefore[i]);
+      if (line.vehicles.length > 0) respaceVehicles(line);
+    });
+
+    for (const line of lines) if (!other.lines.includes(line.id)) other.lines.push(line.id);
+    stop.lines = [];
+    for (const dot of stop.waiting) {
+      dot.atStopId = other.id;
+      other.waiting.push(dot);
+    }
+    stop.waiting = [];
+    this.economy.refund(this.stopRefund(stop));
+    this.network.removeStop(stop.id);
+    if (this.selection === stop) this.selection = other;
+    this.invalidate();
+    this.emit('stopPlaced', other);
+    return { ok: true, cost: owed, joined: other };
   }
 
   /**
@@ -539,6 +600,7 @@ export class Game {
       if (isWater(stop.mode)) return { error: this.network.terminalSpot(lon, lat).error ?? 'tooFarFromWater' };
       return { error: isRail(stop.mode) ? 'tooFarFromTrack' : 'tooFarFromRoad' };
     }
+    if (target.joins) return this.joinStops(stop, target.joins);
     if (!target.valid) return { error: 'stopThere' };
     const turned = target.heading && target.heading[0] * stop.heading[0] + target.heading[1] * stop.heading[1] < 0;
     if (target.node === stop.node && !turned) return { ok: true, cost: 0 };
@@ -1003,6 +1065,7 @@ export class Game {
         // Segments are derived and not stored, but the drags that shape them
         // are the player's own decisions and have to survive a reload.
         vias: [...line.vias.entries()],
+        riderDays: line.riderDays,
         trackCost: line.trackCost,
         vehicles: line.vehicles.map((vehicle) => ({
           id: vehicle.id, direction: vehicle.direction, hop: vehicle.hop,
@@ -1093,6 +1156,7 @@ export class Game {
       // dragged segment silently snaps back to its default road route.
       line.vias = new Map(saved.vias || []);
       line.trackCost = saved.trackCost || 0;
+      line.riderDays = saved.riderDays || [];
       game.network.lines.set(line.id, line);
       // Segments are derived, so re-route them rather than storing polylines.
       game.network.rebuildSegments(line);
@@ -1125,6 +1189,25 @@ export class Game {
     game.invalidate();
     return game;
   }
+}
+
+/**
+ * Close a line's day of ridership: keep the day's boardings, and average the
+ * days that cover CLOCK.RIDERSHIP_CYCLES of its cycles into riders a day —
+ * or null while fewer than one cycle's worth of days has been seen. One day
+ * is a 200-second sample of service, too short to judge a line that comes
+ * round every half hour.
+ */
+export function rollRidership(line, passengersPerDot) {
+  const sampleS = CLOCK.SIM_SECONDS_PER_REAL_SECOND * CLOCK.REAL_SECONDS_PER_DAY;
+  const cycle = Number.isFinite(line.cycleSeconds) ? line.cycleSeconds : 0;
+  const days = Math.min(CLOCK.RIDERSHIP_MAX_DAYS, Math.max(1, Math.ceil(CLOCK.RIDERSHIP_CYCLES * cycle / sampleS)));
+  line.riderDays = [...(line.riderDays || []), line.ridersToday].slice(-days);
+  line.ridersToday = 0;
+  const seen = line.riderDays.length;
+  if (seen * sampleS < Math.min(cycle, CLOCK.RIDERSHIP_MAX_DAYS * sampleS)) { line.ridersPerDay = null; return; }
+  const mean = line.riderDays.reduce((sum, n) => sum + n, 0) / seen;
+  line.ridersPerDay = mean * passengersPerDot * CLOCK.DAILY_SCALE;
 }
 
 /** Cost of one vehicle, for the UI's +/- buttons. */
