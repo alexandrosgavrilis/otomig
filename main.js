@@ -161,8 +161,9 @@ function startGame(region, loaded = null) {
     onSelect: () => panels.render(),
   });
 
+  let overlay = null;
   map.on('load', () => {
-    const overlay = new Overlay(document.getElementById('overlay'), map);
+    overlay = new Overlay(document.getElementById('overlay'), map);
     overlay.painters.push(
       regionBoundaryPainter(region.meta.bbox),
       flowsPainter(game),
@@ -180,7 +181,7 @@ function startGame(region, loaded = null) {
     // The overlay redraws on MapLibre's render event, which does not fire
     // while the map is still. Draw each frame too, so vehicles move even
     // when the player is not panning.
-    game.onTick(() => overlay.drawForTick());
+    game.onTick(() => overlay.drawForTick(game));
 
     window.otomig = { game, region, map, overlay, sound, soundtrack, frame: game.frame };
   });
@@ -230,6 +231,8 @@ function startGame(region, loaded = null) {
     // The debugging handle pointed at this game; it must not outlive it.
     if (window.otomig?.game === game) window.otomig = null;
     game.listeners.clear();
+    // Its window listeners, which would outlive the screen otherwise.
+    overlay?.destroy();
     map.remove();
   };
 }

@@ -48,6 +48,13 @@ export class Overlay {
 
     map.on('render', this._onRender);
     window.addEventListener('resize', this._onResize);
+
+    /** Counts the player's input, which may change what is drawn. See `drawForTick`. */
+    this.inputs = 0;
+    this._onInput = () => { this.inputs++; };
+    for (const type of INPUT_EVENTS) window.addEventListener(type, this._onInput, { capture: true, passive: true });
+    this.shown = null;
+    this.drawnAt = -Infinity;
     this.resize();
   }
 
@@ -108,6 +115,7 @@ export class Overlay {
 
   draw() {
     const { ctx } = this;
+    this.drawnAt = performance.now();
     this.affine = this.calibrate();
     ctx.clearRect(0, 0, this.width, this.height);
     for (const painter of this.painters) painter(ctx, this);
@@ -120,17 +128,34 @@ export class Overlay {
    * unless the map is moving and rendering, when its `render` event draws
    * this frame anyway, after the camera has moved. Drawing here too drew
    * every frame of a pan twice.
+   *
+   * Nor when nothing drawn can have changed: a paused game, untouched,
+   * would otherwise repaint — and the browser recomposite — the same frame
+   * sixty times a second. What it shows moves with sim time, the network,
+   * the people on it, the player's input, and what is selected or being
+   * drawn; a frame at least every quarter second covers anything else.
    */
-  drawForTick() {
-    if (this.map.isMoving() && performance.now() - this.renderedAt < 50) return;
+  drawForTick(game) {
+    const now = performance.now();
+    if (this.map.isMoving() && now - this.renderedAt < 50) return;
+    const shown = game ? [game.clock.simSeconds, game.network.version, game.network.passengersOnNetwork,
+      this.inputs, game.selection, game.draft, game.trackDraft, game.drag, game.stopDrag, game.insertHover,
+      game.showFlows, document.documentElement.dataset.theme] : null;
+    if (shown && this.shown && now - this.drawnAt < 250
+      && shown.every((value, i) => value === this.shown[i])) return;
+    this.shown = shown;
     this.draw();
   }
 
   destroy() {
     this.map.off('render', this._onRender);
     window.removeEventListener('resize', this._onResize);
+    for (const type of INPUT_EVENTS) window.removeEventListener(type, this._onInput, { capture: true });
   }
 }
+
+/** The input that can change what the overlay shows. */
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'click'];
 
 /** Web Mercator, 0..1 across the world, as MapLibre computes it. */
 export const mercatorX = (lon) => (180 + lon) / 360;
