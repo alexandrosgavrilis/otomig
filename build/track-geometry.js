@@ -16,7 +16,7 @@
  * trams specifically.
  */
 
-import { BUILD, COSTS, REGION } from '../config.js';
+import { BUILD, COSTS } from '../config.js';
 import { heightAt, isSea, isOccupied, pointInRing, LocalFrame } from '../model/region.js';
 import { judgeRoadRules } from './rail-roads.js';
 

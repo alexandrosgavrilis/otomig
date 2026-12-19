@@ -4,8 +4,8 @@
  * Written for Phase R's probes (Q5.3: can an MVT decoder be vendored without a
  * build step?) and moved here when the import began reading Overture's
  * building tiles (data/overture.js). It works on a plain Uint8Array, so the
- * same code runs in the import worker and in Node; tools/mvt.js re-exports it
- * for the probes. MVT is a small, closed protobuf schema — four messages, no
+ * same code runs in the import worker and in Node, as the Phase R probes did.
+ * MVT is a small, closed protobuf schema — four messages, no
  * extensions, no imports — so decoding it needs a varint reader and nothing
  * else. @mapbox/vector-tile + pbf are general protobuf machinery we would not
  * use the rest of.

@@ -7,12 +7,12 @@
  */
 
 import {
-  CLOCK, COSTS, MODES, BUILD, FERRY, passengersPerDot, baselineResidents, isRail, isRoad, isWater,
+  CLOCK, COSTS, BUILD, FERRY, passengersPerDot, baselineResidents, isRail, isRoad, isWater,
 } from '../config.js';
 import { LocalFrame } from '../model/region.js';
 import { Network, Stop, Line, Track, reserveIds } from '../model/network.js';
 import { RoadIndex } from '../build/road-routing.js';
-import { buildTrack, onStreetCost } from '../build/track-geometry.js';
+import { onStreetCost } from '../build/track-geometry.js';
 import { osmRailTracks } from '../build/osm-rail.js';
 import { Clock } from './clock.js';
 import { DemandModel } from './demand.js';
@@ -1107,24 +1107,15 @@ export class Game {
     }
 
     for (const saved of data.stops) {
-      // A bus or tram stop may stand where the player split a road; the
-      // region in the cache does not have that node, so find it again — or
-      // make it again — from where the stop stands.
-      // Saves from before stops had sides face the way the road was drawn.
+      // A bus or tram stop, or a ferry terminal, may stand where the player
+      // split a road; the saved region does not have that node, so find it
+      // again — or make it again — from where the stop stands.
       let node = saved.node;
-      let heading = saved.heading ?? null;
-      if (isRoad(saved.mode)) {
-        const snapped = game.roadIndex.snapToRoad(saved.lon, saved.lat, saved.mode, 5);
-        if (snapped) {
-          heading ??= game.roadIndex.headingAt(snapped, saved.lon, saved.lat, saved.mode);
-          node = game.roadIndex.nodeAt(snapped);
-        }
-        heading ??= [1, 0];
-      } else if (isWater(saved.mode)) {
-        // A terminal stands on a road too, and faces no way along it.
+      if (isRoad(saved.mode) || isWater(saved.mode)) {
         const snapped = game.roadIndex.snapToRoad(saved.lon, saved.lat, saved.mode, 5);
         if (snapped) node = game.roadIndex.nodeAt(snapped);
       }
+      const heading = saved.heading ?? null;
       const stop = new Stop(saved.mode, saved.lon, saved.lat, node, saved.name,
         saved.structure, heading);
       stop.id = saved.id;
@@ -1208,14 +1199,4 @@ export function rollRidership(line, passengersPerDot) {
   if (seen * sampleS < Math.min(cycle, CLOCK.RIDERSHIP_MAX_DAYS * sampleS)) { line.ridersPerDay = null; return; }
   const mean = line.riderDays.reduce((sum, n) => sum + n, 0) / seen;
   line.ridersPerDay = mean * passengersPerDot * CLOCK.DAILY_SCALE;
-}
-
-/** Cost of one vehicle, for the UI's +/- buttons. */
-export function vehiclePrice(mode) {
-  return COSTS.VEHICLE[mode];
-}
-
-/** Capacity of one vehicle, for the line panel. */
-export function vehicleCapacity(mode) {
-  return MODES[mode].capacity;
 }

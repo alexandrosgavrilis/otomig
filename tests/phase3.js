@@ -17,7 +17,6 @@ import { dirname, join } from 'node:path';
 
 import { BUILD, COSTS } from '../config.js';
 import { reviveRegion, setOccupied } from '../model/region.js';
-import { Network } from '../model/network.js';
 import { Game } from '../sim/game.js';
 import {
   splinePoints, resample, smoothProfile, classifyStructures, runsOf,

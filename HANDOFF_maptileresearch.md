@@ -1,6 +1,6 @@
 # HANDOFF_maptileresearch.md — Phase R — ANSWERED
 
-**Done, Oct 10 2026. The deliverable is [RESEARCH_TILES.md](RESEARCH_TILES.md); read that instead of this.** This brief is kept because the questions were the right ones and the probe scripts in [tools/](tools/) are indexed against its numbering.
+**Done, Oct 10 2026. The deliverable is [RESEARCH_TILES.md](RESEARCH_TILES.md); read that instead of this.** This brief is kept because the questions were the right ones and the probe scripts (deleted Dec 19 2026; `git checkout 7212ee1 -- tools/` restores them) are indexed against its numbering.
 
 **Outcome: Phase D is cancelled.** The payload figure this brief treats as settled fact was decoded-JSON size, not transfer. Overpass gzips 7.3–7.8×, so a 6 km dense import is 6.8 MB on the wire rather than 66 MB, and the case for moving data off Overpass evaporated. The recommendation is a two-request restructure of the existing query.
 

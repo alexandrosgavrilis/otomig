@@ -3,8 +3,10 @@
 Oct 10, 2026. Deliverable for [HANDOFF_maptileresearch.md](HANDOFF_maptileresearch.md).
 
 Every number below was measured against the live APIs today. The probe scripts
-are in [tools/](tools/) and are rerunnable; each claim names the one that
-produced it. Where something could not be verified, it says so.
+are rerunnable; each claim names the one that produced it. Where something
+could not be verified, it says so. **They were deleted from the tree on Dec 19
+2026** (the clean-up, Alex's call); the links point at commit `7212ee1`, and
+`git checkout 7212ee1 -- tools/` brings them all back.
 
 ---
 
@@ -24,8 +26,8 @@ cross the wire are **0.19–0.25 MB/km²**.
 
 Nobody measured transfer; `curl` without `--compressed` and Node's `fetch`
 both hide it, the latter by decompressing transparently even when told not to.
-Source: [tools/probe-payload.sh](tools/probe-payload.sh),
-[tools/probe-region.sh](tools/probe-region.sh).
+Source: [tools/probe-payload.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-payload.sh),
+[tools/probe-region.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-region.sh).
 
 **The second finding matters more.** Overpass's 504s were never about area.
 They were about the `>;` recursion over building geometry nodes. Remove
@@ -41,8 +43,8 @@ buildings and the same query serves a box **14× larger** than the one that
 So **a whole 15 km region's roads, rail, water, stations and every POI node
 arrive in a single Overpass request in 13.5 seconds.** The chunk grid, the
 adaptive subdivision and 35 of the 36 requests exist to work around a problem
-that only buildings cause. Source: [tools/probe-overpass.js](tools/probe-overpass.js),
-[tools/probe-split.sh](tools/probe-split.sh).
+that only buildings cause. Source: [tools/probe-overpass.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-overpass.js),
+[tools/probe-split.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-split.sh).
 
 **Recommendation: restructure the Overpass query. Do not rewrite the data
 layer, and do not adopt vector tiles yet.** Details in §8. The vector-tile
@@ -81,7 +83,7 @@ OpenFreeMap offers weekly full-planet downloads for self-hosting.
 Sources: [openfreemap.org](https://openfreemap.org),
 [docs.versatiles.org](https://docs.versatiles.org/guides/use_tiles_versatiles_org),
 [tiles.versatiles.org nginx.conf](https://github.com/versatiles-org/tiles.versatiles.org/blob/main/nginx/nginx.conf),
-[tools/probe-tiles.js](tools/probe-tiles.js).
+[tools/probe-tiles.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-tiles.js).
 
 **Q1.2 — is caching the derived region a redistribution problem?** No. The
 tile data is OSM under ODbL, and a derived region stored in IndexedDB is a
@@ -126,7 +128,7 @@ that it was never needed: a z14 tile is 1,928 m across with extent 4096, giving
 occupancy cells.
 
 Recovery, on the same 1 km box as the Overpass ground truth
-([tools/probe-compare.js](tools/probe-compare.js)):
+([tools/probe-compare.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-compare.js)):
 
 | | Overpass | tiles | recovery |
 | --- | --- | --- | --- |
@@ -165,7 +167,7 @@ assumed but not as little as hoped.** In central Athens **82.1% of buildings
 are bare `building=yes`** and only **4.3%** carry shop/office/amenity/tourism —
 so `classifyBuilding` is already guessing for four buildings in five. But the
 thin tail is weighty: running the real model over a 2 km box
-([tools/probe-model.js](tools/probe-model.js)), attraction decomposes as
+([tools/probe-model.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-model.js)), attraction decomposes as
 
 | source | share of all attraction |
 | --- | --- |
@@ -183,7 +185,7 @@ inflate 48%. §4 below says what to do about it.
 `osm_id × 10 + type`** (2 = way, 3 = relation) — verified 50/50 by fetching the
 decoded ids back from Overpass and confirming each centre lands within 30 m of
 the tile outline. **99.3% of tile building features join to a real OSM
-building.** Source: [tools/probe-idjoin.js](tools/probe-idjoin.js).
+building.** Source: [tools/probe-idjoin.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-idjoin.js).
 
 Two traps found while proving it:
 
@@ -248,8 +250,8 @@ For the record, if buildings ever do move to tiles, the measurements say:
 - **Do not invert the model.** Tile rings *with* Overpass tags joined on the id
   reproduce the heat map at Pearson **0.89** with 9 of the top 10 cells shared.
   Tile rings *without* tags give **0.601** and 0 of the top 5
-  ([tools/probe-model-joined.js](tools/probe-model-joined.js),
-  [tools/probe-model.js](tools/probe-model.js)).
+  ([tools/probe-model-joined.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-model-joined.js),
+  [tools/probe-model.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-model.js)).
 - **Q4.3, residents:** keep `building:levels` where OSM has it (4.7%), and use
   the tile `height ÷ 3` where it is not the 5 m default (a further 14.9%) — a
   net gain in coverage. Side A yields 19,435 residents/km² for central Athens
@@ -257,7 +259,7 @@ For the record, if buildings ever do move to tiles, the measurements say:
 - **Q4.4:** honestly reported — I could not close the gap between 0.89 and 1.0.
   Per building the geometries agree almost exactly (median area ratio **1.001**,
   median centroid shift **0.6 m**, 0.01% shifted more than 20 m —
-  [tools/probe-diff.js](tools/probe-diff.js)), yet the grid correlates 0.89 and
+  [tools/probe-diff.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-diff.js)), yet the grid correlates 0.89 and
   residents run ~9% high. Part of it is that tiles include multipolygon
   buildings that `way["building"]` misses, which is tiles being *more* complete:
   excluding relations moved correlation from 0.807 to 0.893. The residual ~9% is
@@ -296,7 +298,7 @@ slowest-changing data. A building added in the last four months would simply be
 missing.
 
 **Q5.3 — yes, and with no dependency at all.**
-[tools/mvt.js](tools/mvt.js) is a complete MVT decoder in ~230 lines of plain
+[tools/mvt.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/mvt.js) is a complete MVT decoder in ~230 lines of plain
 ESM with zero imports beyond `node:zlib` for the gzip check. MVT is a closed
 four-message protobuf schema, so it needs a varint reader and nothing else;
 `@mapbox/vector-tile` + `pbf` are general protobuf machinery we would not
@@ -416,7 +418,7 @@ If dense 15 km imports become the thing that matters, the hybrid is viable and
 this document contains everything needed to build it: Versatiles z14 for
 building geometry, deduped by `osm_id × 10 + type` keeping the largest
 fragment, unjoined rings dropped to remove `building:part`, joined to a
-`way["building"]; out tags;` query, with [tools/mvt.js](tools/mvt.js) as the
+`way["building"]; out tags;` query, with [tools/mvt.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/mvt.js) as the
 decoder. *Measured end to end at 15 km: ~27 MB, 2 Overpass requests plus 81
 CDN requests, **~30 s**.*
 
@@ -457,20 +459,20 @@ source. That deserves the attention the payload scare was getting.
 
 | | |
 | --- | --- |
-| [tools/mvt.js](tools/mvt.js) | dependency-free MVT decoder (Q5.3) |
-| [tools/probe-tiles.js](tools/probe-tiles.js) | provider survey, layer and field dump |
-| [tools/probe-detail.js](tools/probe-detail.js) | building coverage, heights, id stability |
-| [tools/probe-overpass.js](tools/probe-overpass.js) | roads-only cost; `building:levels` coverage |
-| [tools/probe-payload.sh](tools/probe-payload.sh) | **wire vs decoded bytes by query shape** |
-| [tools/probe-region.sh](tools/probe-region.sh) | a whole region import, as shipped |
-| [tools/probe-split.sh](tools/probe-split.sh) | Overpass without buildings, at region scale |
-| [tools/probe-architecture.sh](tools/probe-architecture.sh) | the candidate, end to end at 15 km |
-| [tools/probe-tile-region.js](tools/probe-tile-region.js) | a region's worth of tiles, timed |
-| [tools/probe-compare.js](tools/probe-compare.js) | same-box comparison; alignment + control |
-| [tools/probe-idjoin.js](tools/probe-idjoin.js) | the `osm_id × 10 + type` id scheme |
-| [tools/probe-model.js](tools/probe-model.js) | the model with untagged tile buildings |
-| [tools/probe-model-joined.js](tools/probe-model-joined.js) | the model with the id join |
-| [tools/probe-diff.js](tools/probe-diff.js) | per-building geometry differences |
+| [tools/mvt.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/mvt.js) | dependency-free MVT decoder (Q5.3) |
+| [tools/probe-tiles.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-tiles.js) | provider survey, layer and field dump |
+| [tools/probe-detail.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-detail.js) | building coverage, heights, id stability |
+| [tools/probe-overpass.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-overpass.js) | roads-only cost; `building:levels` coverage |
+| [tools/probe-payload.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-payload.sh) | **wire vs decoded bytes by query shape** |
+| [tools/probe-region.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-region.sh) | a whole region import, as shipped |
+| [tools/probe-split.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-split.sh) | Overpass without buildings, at region scale |
+| [tools/probe-architecture.sh](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-architecture.sh) | the candidate, end to end at 15 km |
+| [tools/probe-tile-region.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-tile-region.js) | a region's worth of tiles, timed |
+| [tools/probe-compare.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-compare.js) | same-box comparison; alignment + control |
+| [tools/probe-idjoin.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-idjoin.js) | the `osm_id × 10 + type` id scheme |
+| [tools/probe-model.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-model.js) | the model with untagged tile buildings |
+| [tools/probe-model-joined.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-model-joined.js) | the model with the id join |
+| [tools/probe-diff.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-diff.js) | per-building geometry differences |
 
 `tools/probe-join.js` is superseded by `probe-idjoin.js` and kept only for the
 id-encoding dead ends it ruled out.

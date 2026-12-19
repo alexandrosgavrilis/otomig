@@ -128,10 +128,6 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-export function monthName(month) {
-  return MONTH_NAMES[month];
-}
-
 /** "14 March 2026" — the top bar's date. */
 export function formatDate(clock) {
   return `${clock.dayOfMonth} ${MONTH_NAMES[clock.month]} ${clock.year}`;

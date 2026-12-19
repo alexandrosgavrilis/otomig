@@ -21,7 +21,7 @@
  * Numbers and method: RESEARCH_TILES.md §3 and §8.
  */
 
-import { REGION, BUILD, POPULATION } from '../config.js';
+import { REGION, POPULATION } from '../config.js';
 import { chunkBbox } from '../model/region.js';
 
 /** Road classes we keep. Service roads, tracks, footways and paths are not roads here. */
@@ -635,9 +635,3 @@ export function classifyBuilding(tags) {
   if (!hasCommercial) return { residential: true, category: 'residential' };
   return { residential: false, category: 'shop' };
 }
-
-/** Road classes a given mode may use. Kept here so the lists live with the parser. */
-export const DRIVABLE = {
-  bus: new Set(BUILD.BUS_ROADS),
-  tram: new Set(BUILD.TRAM_ROADS),
-};

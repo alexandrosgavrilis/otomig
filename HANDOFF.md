@@ -502,7 +502,7 @@ The region was saved once with [tools/import-region.js](tools/import-region.js) 
 The survey below was done before Phase 4, to choose where rail should be tried against real data. It still stands.
 
 
-**Alex's call, and the numbers back it.** Rail cannot cross buildings, so testing track building in a dense city means almost every alignment is blocked before the geometry is exercised at all. Surveyed with [tools/probe-railtest.js](tools/probe-railtest.js) over 5 km boxes:
+**Alex's call, and the numbers back it.** Rail cannot cross buildings, so testing track building in a dense city means almost every alignment is blocked before the geometry is exercised at all. Surveyed with [tools/probe-railtest.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-railtest.js) over 5 km boxes:
 
 | site | usable rail ways | stations | buildings/km² |
 | --- | --- | --- | --- |
@@ -590,7 +590,7 @@ This matters because buildings are the whole population model. Residents are flo
 
 ### 2. What we can do about it — *decided Oct 16: see §13*
 
-The spec says "No fallback for areas with poor building coverage: OSM is good enough." Kiato shows that is not true for much of Greece. Measured with [tools/probe-overture-buildings.js](tools/probe-overture-buildings.js):
+The spec says "No fallback for areas with poor building coverage: OSM is good enough." Kiato shows that is not true for much of Greece. Measured with [tools/probe-overture-buildings.js](https://github.com/alexandrosgavrilis/otomig/blob/7212ee1/tools/probe-overture-buildings.js):
 
 | 5 km box | buildings | residents by our model | real population |
 | --- | --- | --- | --- |

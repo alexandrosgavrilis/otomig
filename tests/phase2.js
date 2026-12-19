@@ -19,9 +19,8 @@ import {
   passengersPerDot, buildingChunkCount, baselineResidents,
   ROUTING,
 } from '../config.js';
-import { LocalFrame, reviveRegion } from '../model/region.js';
+import { reviveRegion } from '../model/region.js';
 import { Network } from '../model/network.js';
-import { RoadIndex } from '../build/road-routing.js';
 import { Clock, daysInMonth, formatDate } from '../sim/clock.js';
 import { Game } from '../sim/game.js';
 import { Economy, formatMoney, formatCount } from '../sim/economy.js';

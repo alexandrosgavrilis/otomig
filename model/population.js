@@ -237,8 +237,3 @@ function rasteriseRing(ring, frame, occupancy) {
     }
   }
 }
-
-/** Sum of residents across the demand grid. */
-export function totalResidents(demand) {
-  return demand.residents.reduce((a, b) => a + b, 0);
-}

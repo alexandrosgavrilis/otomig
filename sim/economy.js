@@ -423,7 +423,10 @@ function blankLedger() {
   return Object.fromEntries(CATEGORIES.map((category) => [category, 0]));
 }
 
-/** A save from before Dec 16 2026 kept loans in one row; it goes to the matching new one. */
+/**
+ * A save from before Dec 16 2026 kept loans in one row; it goes to the
+ * matching new one. Still needed: some of Alex's save files are that old.
+ */
 function renamedLoans(ledger) {
   if (!('loans' in ledger)) return ledger;
   const { loans, ...rest } = ledger;

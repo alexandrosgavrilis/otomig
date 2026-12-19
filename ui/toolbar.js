@@ -23,7 +23,7 @@
  */
 
 import { STRINGS } from './strings.js';
-import { MODES, COSTS, BUILD, INPUT, PLAYABLE_MODES, PLANNED_MODES, isRail, isRoad } from '../config.js';
+import { BUILD, INPUT, PLAYABLE_MODES, PLANNED_MODES, isRail, isRoad } from '../config.js';
 import { formatMoney } from '../sim/economy.js';
 
 export const TOOLS = ['newLine', 'extendLine', 'editStops', 'buildTrack', 'bulldoze'];
@@ -541,9 +541,4 @@ function nearestLine(game, lon, lat, maxDistM) {
 
 function errorText(code) {
   return STRINGS.errors[code] || code;
-}
-
-/** Cost preview text for the cursor while building. */
-export function costPreview(mode) {
-  return `${formatMoney(COSTS.STOP[mode])} · ${MODES[mode].capacity} seats/vehicle`;
 }

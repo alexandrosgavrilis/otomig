@@ -1184,9 +1184,6 @@ export const ATTRIBUTION = {
   overture: 'Buildings in part © Overture Maps Foundation, Microsoft (ODbL)',
 };
 
-/** Pinned MapLibre version. v6 is ESM-only and breaks the no-build-step rule. [research] */
-export const MAPLIBRE_VERSION = '5.24.0';
-
 /**
  * How many tiles per side to split the **building** query into.
  *

@@ -30,7 +30,7 @@ import { Game } from '../sim/game.js';
 import { Vehicle, cycleOf, phaseOf, poseAlongRoute } from '../sim/vehicles.js';
 import { drawVehicle } from '../render/shapes.js';
 import { placeDot, patienceFor } from '../sim/passengers.js';
-import { stopOrder, hopSeconds, segmentFor } from '../sim/routing.js';
+import { stopOrder, hopSeconds } from '../sim/routing.js';
 import { Clock } from '../sim/clock.js';
 import { setTunable, resetAll, readout } from '../sim/tuning.js';
 import { STRINGS } from '../ui/strings.js';
@@ -756,6 +756,12 @@ export async function runSaveFileTests(check, near) {
   check('a browser save from before Dec 19 2026, without its map, is refused as not a save file',
     (await restore({ ...game.toJSON('nowhere') })).error === 'badFile');
   check('anything else is refused as not a save', (await restore({ hello: 1 })).error === 'badFile');
+  {
+    const old = JSON.parse(JSON.stringify(data));
+    for (const stop of old.game.stops) delete stop.heading;
+    check('a save in a shape this version no longer reads is refused, not thrown',
+      (await restore(old)).error === 'badVersion');
+  }
 }
 
 /**
@@ -1057,7 +1063,7 @@ function runStopPairs(check, near) {
     check('…and a reload carries on the same random stream', restored.demand.random() === game.demand.random());
   }
 
-  // Saves keep which way each stop faces; older saves load as loops.
+  // Saves keep which way each stop faces.
   {
     const game = avenue();
     const line = lineAlong(game, [east(1000), east(3000), west(3000), west(1000)]);
@@ -1067,12 +1073,6 @@ function runStopPairs(check, near) {
     check('a reload keeps the side of the road each stop stands on, and the line\'s route',
       again.stops.every((id, i) => restored.network.stops.get(id).heading[0] === game.network.stops.get(line.stops[i]).heading[0])
       && Math.abs(again.lengthM - line.lengthM) < 1, `${again.lengthM} against ${line.lengthM}`);
-    const old = JSON.parse(JSON.stringify(saved));
-    for (const stop of old.stops) delete stop.heading;
-    Object.assign(old.lines[0], { loop: false, singleStops: [old.lines[0].stops[1]] });
-    const migrated = Game.fromJSON(old, avenue().region).network.lines.get(line.id);
-    check('…and a save from before stops had sides loads as a loop, the line still running',
-      migrated.loop && migrated.segments.length === 4 && legal(migrated));
   }
 
   // A line drawn while the game ticks — as in the browser, paused or not —

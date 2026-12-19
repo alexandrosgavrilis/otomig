@@ -30,10 +30,20 @@ export async function restore(data) {
   if (data?.format !== FILE_FORMAT) return { error: 'badFile' };
   if (data.version !== FILE_VERSION || !data.game || !data.region) return { error: 'badVersion' };
   const key = data.game.regionKey;
+  let game;
+  try {
+    const region = reviveRegion(data.region);
+    region.meta = { ...region.meta, ...data.game.regionMeta };
+    game = Game.fromJSON(data.game, region);
+  } catch (error) {
+    // A file in a shape this version no longer reads — from before stops
+    // had sides, say (Alex, Dec 19 2026: current files only) — is refused
+    // in words, not left to fail silently.
+    console.warn('opening the save failed:', error?.message ?? error);
+    return { error: 'badVersion' };
+  }
   keepArea(key, data.region);
-  const region = reviveRegion(data.region);
-  region.meta = { ...region.meta, ...data.game.regionMeta };
-  return { game: Game.fromJSON(data.game, region), regionKey: key };
+  return { game, regionKey: key };
 }
 
 /**
