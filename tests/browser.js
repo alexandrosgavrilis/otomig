@@ -372,7 +372,8 @@ try {
   // ─── Pan and zoom ─────────────────────────────────────────────────────────
   const before = await page.evaluate(() => window.otomig.map.getZoom());
   await page.evaluate(() => window.otomig.map.zoomTo(window.otomig.map.getZoom() + 2.5));
-  await page.waitForTimeout(900);
+  await page.waitForFunction((z) => !window.otomig.map.isMoving() && window.otomig.map.getZoom() > z + 2, before,
+    { timeout: 5000 }).catch(() => {});
   const after = await page.evaluate(() => window.otomig.map.getZoom());
   check('zoom changes the map', after > before + 2, `${before.toFixed(2)} → ${after.toFixed(2)}`);
   check('minor roads appear when zoomed in',
@@ -381,7 +382,6 @@ try {
 
   // maxBounds must keep the player inside the imported square.
   await page.evaluate(() => window.otomig.map.jumpTo({ center: [30, 45], zoom: 12 }));
-  await page.waitForTimeout(500);
   const clamped = await page.evaluate(() => window.otomig.map.getCenter());
   check('the map is clamped to the imported region',
     Math.abs(clamped.lng - 23.6) < 0.2 && Math.abs(clamped.lat - 37.95) < 0.2,
@@ -411,9 +411,15 @@ try {
       worker.terminate();
       resolve({ outcome, message, messages });
     };
-    const timer = setTimeout(() => finish('still-working'), 8000);
+    let timer = setTimeout(() => finish('still-working'), 8000);
     worker.onmessage = (event) => {
       messages.push(event.data.type);
+      // Booted and working: a death would come at once, so a moment more is
+      // enough — the import itself is not under test.
+      if (messages.length === 1 && event.data.type === 'progress') {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish('still-working'), 1500);
+      }
       if (event.data.type === 'error' || event.data.type === 'done') {
         clearTimeout(timer);
         finish(event.data.type, event.data.message);
@@ -598,14 +604,18 @@ try {
     && heldMusic.music.share > 0 && heldMusic.music.song === null, JSON.stringify(heldMusic));
 
   // Run the simulation at 4x and watch the numbers move.
-  await page.evaluate(() => {
+  const startDay = await page.evaluate(() => {
     const game = window.otomig.game;
     [...game.network.lines.values()].forEach((line) => {
       for (let i = 0; i < 3; i++) game.addVehicle(line);
     });
     game.clock.setSpeedIndex(3);
+    return game.clock.days;
   });
-  await page.waitForTimeout(6000);
+  // Real frames at 4×, until more than a day has gone by — the rAF loop is
+  // what is tested.
+  await page.waitForFunction((from) => window.otomig.game.clock.days > Math.max(1, from) + 0.1, startDay,
+    { timeout: 15000 }).catch(() => {});
 
   const running = await page.evaluate(() => {
     const game = window.otomig.game;

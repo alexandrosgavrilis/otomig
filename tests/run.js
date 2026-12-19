@@ -188,6 +188,11 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
 
 // ─── Overpass failure modes ───────────────────────────────────────────────────
 
+// The retry ladder's waits are what is under test, not their length: at the
+// real 2 s doubling these blocks waited out about half a minute of back-off.
+const shippedRetryMs = REGION.OVERPASS_RETRY_MS;
+REGION.OVERPASS_RETRY_MS = 1;
+
 {
   // Overpass reports a server-side give-up as HTTP 200 with a `remark` and an
   // empty `elements` array, not as an error status. The first live imports
@@ -268,6 +273,8 @@ for (const [mode, [spacingM, lowKmh, highKmh]] of Object.entries(EFFECTIVE)) {
   check('...but is still retried at least once, since 504s are often transient',
     calls >= 2, `${calls} attempts`);
 }
+
+REGION.OVERPASS_RETRY_MS = shippedRetryMs;
 
 // ─── Overpass: every public server, in turn ───────────────────────────────────
 
