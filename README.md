@@ -71,6 +71,8 @@ The game follows the OSMF usage policies for [tiles](https://operations.osmfound
 ## Documents
 
 - [HANDOFF.md](HANDOFF.md) — current phase, what works, known gaps, next steps. Read first.
+- [HANDOFF_cleanup.md](HANDOFF_cleanup.md) — next: a leaner, quicker game, and saving to files only, before new features.
+- [HANDOFF_features.md](HANDOFF_features.md) — what is next to make it more fun: Alex's verdicts on the ideas, and the open questions.
 - [HANDOFF_ferries.md](HANDOFF_ferries.md) — ferries: the brief, Alex's decisions, and what was built and measured (§8).
 - [RESEARCH_TILES.md](RESEARCH_TILES.md) — Phase R: whether to move buildings and POIs to vector tiles. Answer: no — the payload figure that motivated it was decoded JSON, not transfer. Measured provider terms, schema contents, alignment and costs, with rerunnable probes in `tools/`.
 - [HANDOFF_maptileresearch.md](HANDOFF_maptileresearch.md) — the Phase R brief, answered. Kept for its question numbering.
