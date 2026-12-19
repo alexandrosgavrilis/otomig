@@ -2,7 +2,7 @@
  * Build the in-game soundtrack: encode music/originals/OSTfunky/ into the
  * soundtrack site, a separate public repository served by GitHub Pages
  * (alexandrosgavrilis/otomig-music), checked out at music/soundtrack/ and
- * kept out of this repository. See HANDOFF.md §36.
+ * kept out of this repository. See HISTORY.md §36.
  *
  * The originals sit in three folders, one per intensity tier — bassline-only
  * (1), bassline+instruments (2) and full (3) — and a file's tier is the

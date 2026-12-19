@@ -1,6 +1,6 @@
 /**
  * Play a region headless for a year with a simple bus network, and print the
- * money month by month. The tool behind HANDOFF.md §15's balance figures.
+ * money month by month. The tool behind HISTORY.md §15's balance figures.
  *
  * Stops go on the densest demand cells, at least 500 m apart; each line grows
  * greedily from the densest unused cell to the nearest one the road network

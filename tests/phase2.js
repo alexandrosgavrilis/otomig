@@ -716,7 +716,7 @@ export function runPhase2Tests(check, near) {
       return true;
     })());
     {
-      // Lefkada town as Tourist, from HANDOFF §13: 14,935 in its quietest
+      // Lefkada town as Tourist, from HISTORY.md §13: 14,935 in its quietest
       // month, so ~29,900 year-round and ~75,000 in August. Sized for August
       // it got two people per dot; a town that size must get one.
       const lefkada = { populationTotal: 33456, season: 'tourist', center: [20.7, 38.8] };

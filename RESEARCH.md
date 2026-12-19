@@ -97,7 +97,7 @@ All four are now applied in `config.js`. Decisions recorded below.
 - **Overpass.** 406s a request with no `User-Agent` — irrelevant to a browser, which always sends one, but it means the game cannot identify itself that way (`User-Agent` is a forbidden header name) and relies on `Referer`. More importantly it fails on chunk **area**: a 2 km box of central Athens serves in 18 s and 7.5 MB, a 5 km box returns 504 every time. Payload measures **1.87 MB/km²** there, of which buildings are 49%.
   **Superseded by Phase R on both counts** ([RESEARCH_TILES.md](RESEARCH_TILES.md)): the 7.5 MB and 1.87 MB/km² are decoded JSON — the wire figures are 1.01 MB and 0.25 MB/km². And the failure is not area but the `>;` recursion over building geometry nodes: without buildings, a 5 km box serves in 1.7 s and a whole 15 km box in 13.5 s.
 
-Full numbers, the fixes applied, and the open question about the Phase 1 acceptance criterion are in [HANDOFF.md](HANDOFF.md) §4.
+Full numbers, the fixes applied, and the open question about the Phase 1 acceptance criterion are in [HISTORY.md](HISTORY.md) §4.
 
 ## Ferries — the fifth mode, Dec 18 2026
 

@@ -1,6 +1,8 @@
 # HANDOFF_cleanup.md — a leaner, quicker game before the next features
 
-Written Dec 19 2026 for a fresh session. Alex: *"Before we proceed with all of these … we could use a handoff for a new instance to make the game and code as efficient as possible. Stripping away needless or legacy stuff from code, and also improving performance."* The features waiting behind this are in [HANDOFF_features.md](HANDOFF_features.md). Read [HANDOFF.md](HANDOFF.md) §1–§3 and §7 first for how the project works, not all of it (see §5 below on why).
+> **Done, Dec 19 2026.** Measured (§2.1), then: the demand table rescales instead of rebuilding (the hitch), the overlay keeps its geometry and draws once per frame and not at all when still, saving is files only with a warning before leaving unsaved, dead code, legacy branches and the research probes removed, `npm test` 37 s → 4.5 s, and HANDOFF.md split into the current state and [HISTORY.md](HISTORY.md). The figures before and after are in [HANDOFF.md](HANDOFF.md) §5. Left as they were, on purpose: `PLANNED_MODES` (the way a sixth mode starts), the back-compatibility Alex's files still need (§4.2), and region storage as typed arrays (not worth it at 6 km).
+
+Written Dec 19 2026 for a fresh session. Alex: *"Before we proceed with all of these … we could use a handoff for a new instance to make the game and code as efficient as possible. Stripping away needless or legacy stuff from code, and also improving performance."* The features waiting behind this are in [HANDOFF_features.md](HANDOFF_features.md). Read [HISTORY.md](HISTORY.md) §1–§3 and §7 first for how the project works, not all of it (see §5 below on why).
 
 **The goal:** the same game, playing the same, from less code that runs faster — plus one decided simplification, saving to files only (§3). Measured before and after, so "quicker" is a number, not a feeling.
 
@@ -19,7 +21,7 @@ Written Dec 19 2026 for a fresh session. Alex: *"Before we proceed with all of t
 
 ## 2. Measure first
 
-No performance measurements exist for play itself; the figures on record are about importing (HANDOFF.md §4). Build a small, rerunnable probe (Playwright, as the browser suite does) that loads a region, builds a network, and reports:
+No performance measurements exist for play itself; the figures on record are about importing (HISTORY.md §4). Build a small, rerunnable probe (Playwright, as the browser suite does) that loads a region, builds a network, and reports:
 
 - **frame time** — the overlay's painters each frame (`Overlay.draw` in [render/overlay.js](render/overlay.js)), at a city zoom and zoomed out;
 - **tick time** — `Game.tick` ([sim/game.js](sim/game.js)) at 4×;
@@ -76,7 +78,7 @@ Ranked by §2.1's measurements: the demand rebuild first, then the lines painter
 - **Hover work on every mouse move.** With a line selected, `insertionAt` → `Network.segmentNear` converts every point of the line to local metres on every `mousemove`; `stopNear` and `trackNear` scan everything. Cache local coordinates on the segment; bucket stops and track.
 - **Each car of each vehicle walks its route each frame** (`poseAlongRoute`, per car of a tram, metro or train). Fine for a few dozen vehicles; check it at a hundred.
 - **The router rebuilds on every network change** (`Router.refreshIfNeeded` on `network.version`, which bumps on nearly everything, including buying a vehicle). Check how often in play, and whether a vehicle change needs a full rebuild.
-- **Region storage and loading** — HANDOFF.md §8: a dense 15 km region is ~76 MB of nested JSON in IndexedDB; delta-encoded typed arrays would shrink it several times and load faster. A known, separate task; measure the 6 km case before deciding whether it is worth doing now.
+- **Region storage and loading** — HISTORY.md §8: a dense 15 km region is ~76 MB of nested JSON in IndexedDB; delta-encoded typed arrays would shrink it several times and load faster. A known, separate task; measure the 6 km case before deciding whether it is worth doing now.
 - **The ferry water map** builds in ~80 ms at 6 km; extrapolated ~0.7 s and slow failed routes at 15 km (HANDOFF_ferries.md §8, known gaps). Measure on a 15 km coastal region.
 
 ### 4.2 Needless and legacy code
@@ -89,7 +91,7 @@ Ranked by §2.1's measurements: the demand rebuild first, then the lines painter
 
 ### 4.3 The tests themselves
 
-- **`npm test` takes ~35 s of wall time for ~2 s of work** (HANDOFF.md §2): some Overpass tests wait out real retry back-off. Set `REGION.OVERPASS_RETRY_MS` low inside those tests, as the server-fallback tests already do.
+- **`npm test` takes ~35 s of wall time for ~2 s of work** (HISTORY.md §2): some Overpass tests wait out real retry back-off. Set `REGION.OVERPASS_RETRY_MS` low inside those tests, as the server-fallback tests already do.
 - The browser suite takes about 3 minutes; look for fixed `waitForTimeout`s that could wait for a condition instead.
 
 ---

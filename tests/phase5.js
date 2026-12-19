@@ -6,7 +6,7 @@
  * small island supports a bus line or two and little more" — is only half
  * provable in code: what Hard can AFFORD is asserted here; whether a bus line
  * or two then pays its way was measured on a real island and is recorded in
- * HANDOFF.md §14, because on the current numbers it does not.
+ * HISTORY.md §14, because on the current numbers it does not.
  *
  * Imported by tests/run.js; `check` and `near` are passed in.
  */
@@ -213,7 +213,7 @@ export function runPhase5Tests(check, near) {
   // ─── ACCEPTANCE: Hard on a small place affords a bus line or two ────────
   {
     // The fixture as Countryside: a small town of ~15,000. This asserts the
-    // half of the criterion that is about capital; HANDOFF.md §14 has what a
+    // half of the criterion that is about capital; HISTORY.md §14 has what a
     // real island showed about running it.
     const game = newGame('hard', 'countryside');
     const capital = game.economy.startingCapital;

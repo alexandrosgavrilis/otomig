@@ -2,7 +2,7 @@
  * What the music does as a town's buses grow: line after line radiating from
  * the densest spot, as a player builds them, two months of play after each,
  * then the figures sim/music.js listens to and the tier they earn. The tool
- * behind HANDOFF.md §37's thresholds.
+ * behind HISTORY.md §37's thresholds.
  *
  * A crude network on purpose, like probe-balance.js's — real players' lines
  * run longer and serve more, so a tier comes about a line sooner in play.

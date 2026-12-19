@@ -1,5 +1,5 @@
 /**
- * The soundtrack's logic (HANDOFF.md §36–37): the share of the region's trips
+ * The soundtrack's logic (HISTORY.md §36–37): the share of the region's trips
  * the network serves, the tier the music plays in (sim/music.js), and the song
  * picked.
  * Playing the music needs a browser; tests/browser.js covers that.

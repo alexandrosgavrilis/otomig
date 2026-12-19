@@ -4,7 +4,7 @@
  * These test the logic that has no business being wrong: the geometry, the
  * grids, the parser, and the shape of the fixture against the data contract in
  * model/region.js. Anything needing a DOM, a canvas or the network is out of
- * scope here and is listed in HANDOFF.md as needing Alex's browser.
+ * scope here and is listed in HISTORY.md as needing Alex's browser.
  */
 
 import { readFileSync } from 'node:fs';

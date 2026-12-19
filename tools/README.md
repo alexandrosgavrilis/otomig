@@ -9,7 +9,7 @@ node tools/import-region.js 23.47 37.505 6 /tmp/poros.json   # snapshot a real r
 node tools/probe-balance.js /tmp/poros.json tourist hard 2 1 # a year of money, offline
 node tools/probe-music.js /tmp/lefkada.json 5 9               # what the music does, line by line, offline
 node tools/probe-perf.js [save.otomig …] [--profile]          # how quickly the game plays (HANDOFF.md)
-npm run music                      # build the soundtrack site (HANDOFF.md §36)
+npm run music                      # build the soundtrack site (HISTORY.md §36)
 ```
 
 `probe-balance.js` and `probe-music.js` are offline and take a snapshot from

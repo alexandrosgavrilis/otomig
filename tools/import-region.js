@@ -16,7 +16,7 @@
  * The square is placed on exact coordinates, not a geocoder's first result —
  * see the note on stable subjects in tests/live.js.
  *
- * Phase 4 was tried this way at Kiato (HANDOFF.md §10), which found the sea
+ * Phase 4 was tried this way at Kiato (HISTORY.md §10), which found the sea
  * being imported as land.
  *
  * Run: node tools/import-region.js <lon> <lat> <km> <out.json>
@@ -25,7 +25,7 @@
  * One import of one small region. Do not loop it.
  *
  * The import now asks the other public Overpass servers by itself when
- * overpass-api.de is busy (HANDOFF.md §48). OVERPASS_MIRROR still sends
+ * overpass-api.de is busy (HISTORY.md §48). OVERPASS_MIRROR still sends
  * every query meant for overpass-api.de to one instance of your choosing;
  * VK's worked on Dec 16 2026 when the others were down:
  *   OVERPASS_MIRROR=https://maps.mail.ru/osm/tools/overpass/api/interpreter node tools/import-region.js …

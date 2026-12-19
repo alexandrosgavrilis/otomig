@@ -5,7 +5,7 @@
  * of the region's trips the network serves — per head, so a small island town
  * gets there sooner than Athens — and, for the full tracks, more besides.
  *
- * The songs come from the soundtrack site (tools/build-music.js, HANDOFF.md
+ * The songs come from the soundtrack site (tools/build-music.js, HISTORY.md
  * §36), one at a time: a song plays in each tier it has a file for, and
  * some play only in the top tier. Rising steps up mid-song where the song
  * has a fuller version, blended in at the same point — its versions are

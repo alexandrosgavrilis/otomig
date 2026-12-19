@@ -5,7 +5,7 @@
  * Alex's design (Oct 16 2026): the seasonal profile the player picks says
  * what kind of place this is, which decides how many people its buildings
  * hold, and the seasonal curve moves that population rather than the trip
- * rate. See HANDOFF.md §13 and `POPULATION.PROFILE_HOUSING` in config.js.
+ * rate. See HISTORY.md §13 and `POPULATION.PROFILE_HOUSING` in config.js.
  *
  * Imported by tests/run.js; `check` and `near` are passed in so the suites
  * report as one.

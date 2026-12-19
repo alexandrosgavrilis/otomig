@@ -2,7 +2,7 @@
 
 Written Dec 19 2026, after a spitball of what could make this proof of concept more fun, weighed against how much it would weigh on the player and how much work it is. **Alex's verdicts are below, and his answers to §4 the same day.** Read [HANDOFF.md](HANDOFF.md) first as always.
 
-**Do [HANDOFF_cleanup.md](HANDOFF_cleanup.md) first** — Alex, Dec 19: before any of this, make the game and the code as lean and quick as possible. Then this brief, in §7's order.
+**[HANDOFF_cleanup.md](HANDOFF_cleanup.md) came first and is done** (Dec 19: the game measured and made quicker, saving to files only). Now this brief, in §7's order.
 
 The bar, in Alex's words and verdicts: a feature must make cause and effect **visible** ("city growing around you … would confuse the player with no obvious sign as to why"), anything the player reads must **name real places** ("rather than a generic 'Stop 3 just opened'"), and extra complexity has to earn its place. Disruptive extras must be as simple as possible and toggleable.
 
@@ -32,7 +32,7 @@ The bar, in Alex's words and verdicts: a feature must make cause and effect **vi
 
 ## 2. Groundwork first: real place names
 
-Headlines, who's waiting, the pins and milestones all have to name places. Today a region knows **street names** (stops are named after their street) and its **own name** (town and district, from one reverse geocode, HANDOFF.md §39). That is not enough:
+Headlines, who's waiting, the pins and milestones all have to name places. Today a region knows **street names** (stops are named after their street) and its **own name** (town and district, from one reverse geocode, HISTORY.md §39). That is not enough:
 
 - **Most roads have no name.** The Lefkada import (Dec 18) has thousands of road edges and **12 named streets**; nearly every stop there is plain *Stop*, numbered *Stop 1, Stop 2…* — exactly what Alex does not want read back to him.
 - **Islands, villages and neighbourhoods have no name at all** in the region.
@@ -124,7 +124,7 @@ To decide: the five places and their goals; whether levels sit on the main menu 
 
 ## 7. Suggested order
 
-0. **The clean-up** ([HANDOFF_cleanup.md](HANDOFF_cleanup.md)), including one way to save (§6.1).
+0. ~~**The clean-up**~~ ([HANDOFF_cleanup.md](HANDOFF_cleanup.md)), including one way to save (§6.1) — done Dec 19.
 1. **Place names** (§2) — the groundwork everything else speaks with; also fixes *Stop 1, Stop 2…*
 2. **Who's waiting** (§3.2) — smallest, immediately useful.
 3. **Headlines** (§3.1) and **milestones** (§3.5) — share their triggers and their words.

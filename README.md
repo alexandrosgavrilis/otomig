@@ -4,7 +4,7 @@ A transit sandbox with Mini Metro's look and drawing feel and Cities: Skylines' 
 
 You draw bus, tram, metro, train and ferry lines. Passengers appear where people live and want to go. Money comes from tickets, coverage subsidies and advertising. There is no win condition — a good network settles into balance. Some places can only ever support a bus line or two, and that is fine.
 
-**Status:** every phase of the build plan is in (0–6 of 7, the seventh being polish) — region import, base map, the bus core loop (lines, passengers, transfers, money, save/load), trams with on-street track and off-road dragged segments, metro and train on track built through waypoints, the full economy (loans, the fare slider, a finance panel that adds up), and existing railways as free, ready-made track with intercity service. Ferries, the fifth mode, sail routes the game finds over the water between ramps the player puts on low roads at the shore. Wherever track leaves the street, the terrain decides where it tunnels and bridges, and a height-profile strip shows why while you draw. The import is verified against live OpenStreetMap data: a 5 km slice of central Athens imports in about 20 seconds and two Overpass requests. Next is play-testing — see [HANDOFF.md](HANDOFF.md).
+**Status:** every phase of the build plan is in (0–6 of 7, the seventh being polish) — region import, base map, the bus core loop (lines, passengers, transfers, money, save/load), trams with on-street track and off-road dragged segments, metro and train on track built through waypoints, the full economy (loans, the fare slider, a finance panel that adds up), and existing railways as free, ready-made track with intercity service. Ferries, the fifth mode, sail routes the game finds over the water between ramps the player puts on low roads at the shore. Wherever track leaves the street, the terrain decides where it tunnels and bridges, and a height-profile strip shows why while you draw. The import is verified against live OpenStreetMap data: a 5 km slice of central Athens imports in about 20 seconds and two Overpass requests. Since Dec 19 it is leaner and quicker: a city network plays without hitches and a paused game sits idle. Next are features that make it more fun — see [HANDOFF.md](HANDOFF.md).
 
 ## Running it
 
@@ -26,8 +26,8 @@ Click **Use the test region** for a synthetic region that needs no network at al
 Serve it over `http://` — don't open `index.html` as a `file://` URL. ES modules, the import worker and the OSM services all need a real origin.
 
 ```bash
-npm test               # 971 logic assertions, plain Node, no framework, no dependencies
-npm run test:browser   # 241 assertions driving real Chromium (needs: npm install)
+npm test               # 971 logic assertions, plain Node, no framework, no dependencies, ~5 s
+npm run test:browser   # 247 assertions driving real Chromium (needs: npm install)
 npm run test:live      # 25 assertions against a REAL import — hits live OSM services
 npm run fixture        # regenerate fixtures/test-region.json
 ```
@@ -58,21 +58,22 @@ Sound effects are from [Freesound](https://freesound.org), converted to mono mp3
 
 The menu music is *Hot Skates* by Dry, from [Newgrounds](https://www.newgrounds.com), under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) — re-encoded for the game and shared under the same licence ([music/Attribution.txt](music/Attribution.txt)). **Non-commercial only**, like the train loop.
 
-The soundtrack in a game is nineteen tracks from Newgrounds, each under its own Creative Commons 3.0 licence, most of them **non-commercial** — every one is credited, with its licence, in the [soundtrack's credits](https://github.com/alexandrosgavrilis/otomig-music/blob/main/ATTRIBUTION.md). Where a licence allows derivatives, the game also plays a bassline and a bassline-with-instruments version split from the original, shared under the same licence. The music grows with the network: silence until a line runs, then the bassline and the instruments as the network serves more of the region's trips, per head; the full tracks also want most residents near a stop, a network that pays its way, and — in a city — more than one kind of transport. The tracks live in their own repository, [otomig-music](https://github.com/alexandrosgavrilis/otomig-music), served by GitHub Pages, so this one stays small; the game streams one song at a time. `npm run music` rebuilds it (HANDOFF.md §36).
+The soundtrack in a game is nineteen tracks from Newgrounds, each under its own Creative Commons 3.0 licence, most of them **non-commercial** — every one is credited, with its licence, in the [soundtrack's credits](https://github.com/alexandrosgavrilis/otomig-music/blob/main/ATTRIBUTION.md). Where a licence allows derivatives, the game also plays a bassline and a bassline-with-instruments version split from the original, shared under the same licence. The music grows with the network: silence until a line runs, then the bassline and the instruments as the network serves more of the region's trips, per head; the full tracks also want most residents near a stop, a network that pays its way, and — in a city — more than one kind of transport. The tracks live in their own repository, [otomig-music](https://github.com/alexandrosgavrilis/otomig-music), served by GitHub Pages, so this one stays small; the game streams one song at a time. `npm run music` rebuilds it (HISTORY.md §36).
 
 Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on the Registry of Open Data on AWS — Terrain Tiles by Mapzen/Tilezen, from SRTM (NASA), 3DEP (USGS), GMTED2010 (USGS), ETOPO1 (NOAA) and other sources.
 
 The game follows the OSMF usage policies for [tiles](https://operations.osmfoundation.org/policies/tiles/) and [Nominatim](https://operations.osmfoundation.org/policies/nominatim/): visible attribution, place search on Enter only (never autocomplete, which the policy forbids), one reverse lookup per import to name the region after its town and district, at most one request per second, results cached, and no tile prefetching or bulk download.
 
-**When overpass-api.de is busy**, the import asks the other keyless public Overpass servers in turn — VK Maps, Private.coffee, and dresel.systems' continent servers where they cover the region — and keeps using whichever answers (HANDOFF.md §48).
+**When overpass-api.de is busy**, the import asks the other keyless public Overpass servers in turn — VK Maps, Private.coffee, and dresel.systems' continent servers where they cover the region — and keeps using whichever answers (HISTORY.md §48).
 
 **Before hosting this publicly** — on GitHub Pages or anywhere else — note that Overpass asks regularly-running applications to stay under about 100 queries and 10 MB a day. A dense 6 km import transfers about 7 MB and a 15 km one about 34 MB, so a single large import can reach that on its own. One person importing a few regions is well inside casual use (10,000 queries and 1 GB a day); a public deployment where strangers import regions is not, and would need its own Overpass instance.
 
 ## Documents
 
-- [HANDOFF.md](HANDOFF.md) — current phase, what works, known gaps, next steps. Read first.
-- [HANDOFF_cleanup.md](HANDOFF_cleanup.md) — next: a leaner, quicker game, and saving to files only, before new features.
-- [HANDOFF_features.md](HANDOFF_features.md) — what is next to make it more fun: Alex's verdicts on the ideas, and the open questions.
+- [HANDOFF.md](HANDOFF.md) — the current state: how it works and is built, decisions in force, performance, known gaps, what is next. Read first.
+- [HANDOFF_features.md](HANDOFF_features.md) — next: what makes it more fun, Alex's verdicts on the ideas, and the open questions.
+- [HISTORY.md](HISTORY.md) — the story of the build up to Dec 19 2026, phase by phase; the why behind any decision, cited as "HISTORY.md §n".
+- [HANDOFF_cleanup.md](HANDOFF_cleanup.md) — the Dec 19 clean-up: a leaner, quicker game, and saving to files only. Done.
 - [HANDOFF_ferries.md](HANDOFF_ferries.md) — ferries: the brief, Alex's decisions, and what was built and measured (§8).
 - [RESEARCH_TILES.md](RESEARCH_TILES.md) — Phase R: whether to move buildings and POIs to vector tiles. Answer: no — the payload figure that motivated it was decoded JSON, not transfer. Measured provider terms, schema contents, alignment and costs, with rerunnable probes in `tools/`.
 - [HANDOFF_maptileresearch.md](HANDOFF_maptileresearch.md) — the Phase R brief, answered. Kept for its question numbering.

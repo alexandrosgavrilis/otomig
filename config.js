@@ -182,7 +182,7 @@ export const REGION = {
  *
  * In much of Greece outside the cities, OSM has the roads but barely any
  * buildings: Kiato's 5 km box has 45, where Microsoft's ML footprints find
- * about 6,900 (HANDOFF.md §12). Overture's buildings theme merges OSM with
+ * about 6,900 (HISTORY.md §12). Overture's buildings theme merges OSM with
  * those footprints and publishes them as one PMTiles archive on public S3,
  * read here by range request — keyless, CORS-open, ODbL like OSM.
  *
@@ -258,7 +258,7 @@ export const POPULATION = {
    * The building model (footprint × levels ÷ 40 m²) is calibrated on central
    * Athens, where it lands within 0.5% of the real density, so `urban` is
    * 1 by construction and every other profile is expressed RELATIVE to it.
-   * Outside a city the raw count overshoots several times (HANDOFF.md §13):
+   * Outside a city the raw count overshoots several times (HISTORY.md §13):
    * Kiato's buildings, gap-filled from Microsoft's ML footprints, come to
    * ~50,000 residents for a real ~12,000.
    *
@@ -389,13 +389,13 @@ export const DEMAND = {
    * this needs one measured figure: how many dots a well-built network shows
    * per resident at one person per dot. Measured on the fixture town with a
    * bus grid covering three-quarters of its residents: 2.8 per 1,000
-   * (HANDOFF.md §16). With every resident covered it was 5.4, so a network
+   * (HISTORY.md §16). With every resident covered it was 5.4, so a network
    * that covers absolutely everyone can reach about twice the target.
    *
    * The dot is a whole number of people, fixed at the start of a game, and
    * never larger than a bus: a dot has to fit in the smallest vehicle.
    *
-   * [spec, amended twice — see HANDOFF.md §3 and §16]
+   * [spec, amended twice — see HISTORY.md §3 and §16]
    */
   VISIBLE_DOTS_TARGET: 200,
   VISIBLE_DOTS_PER_1000_RESIDENTS: 3,
@@ -1049,7 +1049,7 @@ export const AUDIO = {
 
   /**
    * The soundtrack in a game (ui/soundtrack.js), served from its own site so
-   * this repository stays small (HANDOFF.md §36). The first address that
+   * this repository stays small (HISTORY.md §36). The first address that
    * answers wins: a local build from tools/build-music.js, then the
    * published one.
    */

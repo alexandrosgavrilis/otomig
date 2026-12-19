@@ -19,7 +19,7 @@ Overpass's **decoded JSON**. Overpass serves that JSON gzipped at **7.3–7.8×*
 and a browser always sends `Accept-Encoding: gzip`. The bytes that actually
 cross the wire are **0.19–0.25 MB/km²**.
 
-| | HANDOFF §4 estimate | measured on the wire |
+| | HISTORY.md §4 estimate | measured on the wire |
 | --- | --- | --- |
 | 6 km dense (default) | ~66 MB | **6.8 MB** |
 | 15 km dense (slider max) | ~420 MB | **34.4 MB** |
@@ -122,7 +122,7 @@ central Athens carries 7,016 POIs with **202 distinct `subclass` values** and
 **Q2.2 — POI thinning stops at z14 because z14 is the end of the road.**
 Both planet providers report `"maxzoom": 14` in their TileJSON, and z15/z16
 return an empty 200 (OpenFreeMap) or 404 (Versatiles). **The "fetch at z15–16
-for near-raw detail" premise in HANDOFF §5 is not available.** The good news is
+for near-raw detail" premise in HISTORY.md §5 is not available.** The good news is
 that it was never needed: a z14 tile is 1,928 m across with extent 4096, giving
 **0.47 m precision** — still far finer than the 20 m grade sampling and 10 m
 occupancy cells.
@@ -318,7 +318,7 @@ Building outlines stored as JSON:
 | from Overpass | 180 B | ~12 MB | ~76 MB |
 
 A dense 15 km region carries roughly **300,000 building outlines**. The fixture
-is 2.2 MB with 1,971. This is the one thing in HANDOFF §4 that remains a
+is 2.2 MB with 1,971. This is the one thing in HISTORY.md §4 that remains a
 genuine problem after today's measurements, it is **identical for both
 sources**, and it was created by the decision to keep and draw footprints —
 which is the right decision for the game. It is a storage-encoding problem, not
@@ -367,7 +367,7 @@ One thing this document did not anticipate: the retry ladder was fighting the
 subdivision logic. `fetchChunk` re-sent a 504'd query four times before
 `fetchChunkAdaptive` was ever allowed to split the box, which is most of where
 those 22 requests went. 504s now get one retry and then give up so the split can
-happen. See HANDOFF.md §3 decision 19.
+happen. See HISTORY.md §3 decision 19.
 
 ### Keep one data source. Restructure the query.
 
@@ -403,7 +403,7 @@ Why this over the hybrid:
   subdivision, the "about four wasted minutes before any real work" — all of it
   traces to building node recursion, and all of it goes away.
 - **Phase 3 is unblocked without a rewrite.** The one stated overlap in
-  HANDOFF §9 was that the occupancy raster's provenance would change if
+  HISTORY.md §9 was that the occupancy raster's provenance would change if
   buildings moved to tiles. Under this recommendation it does not change at
   all, so trams can start immediately.
 
@@ -451,7 +451,7 @@ source. That deserves the attention the payload scare was getting.
 - **No live import has been run through the game itself.** Everything here is
   `curl` and Node against the same endpoints the worker uses. The browser path
   (`Referer` instead of `User-Agent`, the worker, IndexedDB) is still unproven —
-  see HANDOFF §1.
+  see HISTORY.md §1.
 
 ---
 

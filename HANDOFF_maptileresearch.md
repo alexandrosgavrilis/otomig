@@ -147,7 +147,7 @@ Fill this in; it is the actual output.
 | `render_height` is mostly a default (Q2.3) | Residents lose their vertical signal. Probably fatal to the hybrid — say so. |
 | Roads/buildings misalign by more than a few metres (Q5.1) | Phase 4 will block track in the street. Either snap buildings to the road graph, or keep buildings on Overpass too. |
 | A roads-only Overpass query serves 5 km chunks (Q3.1) | Raise the chunk target; fewer requests regardless of what else is decided. |
-| Everything checks out | Proceed to Phase D as scoped in HANDOFF §5. |
+| Everything checks out | Proceed to Phase D as scoped in HISTORY.md §5. |
 
 ---
 

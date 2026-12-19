@@ -1,6 +1,6 @@
 /**
  * After Phase 6 — what a dot means, timetables, flows, and the ferry
- * groundwork (HANDOFF.md §16 and §17), since built (tests/ferries.js).
+ * groundwork (HISTORY.md §16 and §17), since built (tests/ferries.js).
  *
  * Imported by tests/run.js; `check` and `near` are passed in.
  */
@@ -208,7 +208,7 @@ export function runPhase7Tests(check, near) {
   }
 }
 
-/** Alex's first play-test list, Oct 16 2026 (HANDOFF.md §18). */
+/** Alex's first play-test list, Oct 16 2026 (HISTORY.md §18). */
 function runPlaytestFixes(check, near) {
   // #1 Specks of contour.
   {
@@ -413,7 +413,7 @@ function runPlaytestFixes(check, near) {
   }
 }
 
-/** The play-test fixes that needed new data from the import (HANDOFF §18). */
+/** The play-test fixes that needed new data from the import (HISTORY.md §18). */
 function runImportFixes(check, near) {
   const frame = new LocalFrame(squareBbox(23.6, 37.95, 5));
   const W = frame.widthM;
@@ -634,7 +634,7 @@ function runImportFixes(check, near) {
   }
 }
 
-/** Line names, numbered stops, and keeping vehicles evenly spread (HANDOFF §19). */
+/** Line names, numbered stops, and keeping vehicles evenly spread (HISTORY.md §19). */
 function runNamesAndSpacing(check, near) {
   const words = { to: 'to', mode: { bus: 'Bus', tram: 'Tram', metro: 'Metro', train: 'Train' } };
 
@@ -721,7 +721,7 @@ function runNamesAndSpacing(check, near) {
   }
 }
 
-/** Save files that carry the whole game, map included (HANDOFF §20). */
+/** Save files that carry the whole game, map included (HISTORY.md §20). */
 export async function runSaveFileTests(check, near) {
   const { encodeSaveFile, decodeSaveFile, restore, bundle, FILE_FORMAT } = await import('../model/save.js');
   const game = newGame('normal');
@@ -765,7 +765,7 @@ export async function runSaveFileTests(check, near) {
 }
 
 /**
- * Bus and tram lines as in Cities: Skylines (HANDOFF §30): every line is a
+ * Bus and tram lines as in Cities: Skylines (HISTORY.md §30): every line is a
  * loop back to its first stop; a stop stands on one side of the road and
  * serves the traffic going that way; a two-way street is two one-way
  * streets side by side; no turning round in the middle of a road.

@@ -7,7 +7,7 @@
  * worker → IndexedDB → a playable map.
  *
  * Phase 0 recorded that the sandbox could not reach the OSM endpoints, and
- * HANDOFF.md §1 therefore listed this as something only Alex could do. Phase R
+ * HISTORY.md §1 therefore listed this as something only Alex could do. Phase R
  * disproved that — all four endpoints are reachable — so it is automatable, and
  * being automatable means it can be a regression test rather than a ritual.
  *
