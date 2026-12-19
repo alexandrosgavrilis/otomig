@@ -137,9 +137,12 @@ async function measure(page) {
       const still = time(() => overlay.draw(), 120);
       const moving = time((i) => { map.jumpTo({ center: [view.center[0] + (i % 2) * 1e-4, view.center[1]], zoom: view.zoom }); overlay.draw(); }, 120);
       const painters = {};
+      // As inside a frame, with the camera's projection worked out once.
+      overlay.affine = overlay.calibrate?.() ?? null;
       overlay.painters.forEach((painter, i) => {
         painters[PAINTERS[i] ?? i] = time(() => painter(overlay.ctx, overlay), 60).median;
       });
+      overlay.affine = null;
       out.views[name] = { still, moving, painters };
     }
     map.jumpTo(views.street);
