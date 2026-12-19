@@ -185,10 +185,10 @@ function startGame(region, loaded = null) {
     );
     overlay.draw();
 
-    // The overlay only ever redraws on MapLibre's render event, which does not
-    // fire while the map is still. Nudge it each frame so vehicles move even
+    // The overlay redraws on MapLibre's render event, which does not fire
+    // while the map is still. Draw each frame too, so vehicles move even
     // when the player is not panning.
-    game.onTick(() => overlay.draw());
+    game.onTick(() => overlay.drawForTick());
 
     window.otomig = { game, region, map, overlay, sound, soundtrack, frame: game.frame };
   });

@@ -42,7 +42,8 @@ export class Overlay {
     /** Painters run in order on every frame. Phase 2 pushes lines and vehicles. */
     this.painters = [];
 
-    this._onRender = () => this.draw();
+    this._onRender = () => { this.renderedAt = performance.now(); this.draw(); };
+    this.renderedAt = -Infinity;
     this._onResize = () => { this.resize(); this.draw(); };
 
     map.on('render', this._onRender);
@@ -65,10 +66,38 @@ export class Overlay {
     this.height = clientHeight;
   }
 
-  /** Project a lon/lat to CSS pixels on the canvas. @returns {[number,number]} */
+  /**
+   * Project a lon/lat to CSS pixels on the canvas.
+   *
+   * While a frame is drawn, by the frame's own affine map of Web Mercator
+   * (see `calibrate`) — MapLibre's `project` builds objects and multiplies
+   * matrices for every point, and the lines alone are thousands of points.
+   * @returns {[number,number]}
+   */
   project(lon, lat) {
+    const affine = this.affine;
+    if (affine) return [affine.sx * mercatorX(lon) + affine.tx, affine.sy * mercatorY(lat) + affine.ty];
     const point = this.map.project([lon, lat]);
     return [point.x, point.y];
+  }
+
+  /**
+   * The camera as an affine map of Web Mercator, from two of MapLibre's own
+   * projections: exact while the map is neither pitched nor rotated, which
+   * it never is (render/basemap.js turns both off). Null otherwise, and
+   * every point then goes through MapLibre.
+   */
+  calibrate() {
+    const { map } = this;
+    if (map.getPitch() !== 0 || map.getBearing() !== 0) return null;
+    const { lng, lat } = map.getCenter();
+    const a = map.project([lng, lat]);
+    const b = map.project([lng + 0.01, lat + 0.01]);
+    const [ax, ay, bx, by] = [mercatorX(lng), mercatorY(lat), mercatorX(lng + 0.01), mercatorY(lat + 0.01)];
+    const sx = (b.x - a.x) / (bx - ax);
+    const sy = (b.y - a.y) / (by - ay);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+    return { sx, sy, tx: a.x - sx * ax, ty: a.y - sy * ay };
   }
 
   /** Unproject CSS pixels back to lon/lat. @returns {[number,number]} */
@@ -79,8 +108,22 @@ export class Overlay {
 
   draw() {
     const { ctx } = this;
+    this.affine = this.calibrate();
     ctx.clearRect(0, 0, this.width, this.height);
     for (const painter of this.painters) painter(ctx, this);
+    // Outside a frame the camera may have moved; ask MapLibre again.
+    this.affine = null;
+  }
+
+  /**
+   * Draw for a tick of the game, so vehicles move while the map is still —
+   * unless the map is moving and rendering, when its `render` event draws
+   * this frame anyway, after the camera has moved. Drawing here too drew
+   * every frame of a pan twice.
+   */
+  drawForTick() {
+    if (this.map.isMoving() && performance.now() - this.renderedAt < 50) return;
+    this.draw();
   }
 
   destroy() {
@@ -88,6 +131,10 @@ export class Overlay {
     window.removeEventListener('resize', this._onResize);
   }
 }
+
+/** Web Mercator, 0..1 across the world, as MapLibre computes it. */
+export const mercatorX = (lon) => (180 + lon) / 360;
+export const mercatorY = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
 
 /**
  * A hairline around the imported square, so the edge of the world is visible
@@ -141,37 +188,24 @@ const zoomScaleOf = (overlay) => Math.min(2, Math.max(0.6, overlay.map.getZoom()
  * enough to spot sharing without comparing whole polylines.
  */
 export function linesPainter(game) {
+  const cache = new LineGeometry();
   return (ctx, overlay) => {
     const { network } = game;
     const zoomScale = zoomScaleOf(overlay);
     const width = RENDER.LINE_WIDTH_PX * zoomScale;
     const step = RENDER.LINE_OFFSET_PX * zoomScale;
-
-    // Group shared segments so each line in a bundle gets its own offset.
-    /** @type {Map<string, Array<{line:object, segment:object}>>} */
-    const bundles = new Map();
-    for (const line of network.lines.values()) {
-      for (const segment of line.segments) {
-        const key = segmentSignature(segment, isRoadMode(line.mode));
-        if (!bundles.has(key)) bundles.set(key, []);
-        bundles.get(key).push({ line, segment });
-      }
-    }
+    const { pieces, shift } = cache.pieces(network, overlay, step);
 
     // A selected line stands out: every other line fades, and the selected
     // one is drawn last, on top, over a dark halo.
     const selected = game.selection && game.selection.segments !== undefined ? game.selection : null;
-    const pieces = [];
-    for (const bundle of bundles.values()) {
-      bundle.forEach(({ line, segment }, index) => {
-        const points = segment.points.map(([lon, lat]) => overlay.project(lon, lat));
-        if (points.length < 2) return;
-        // A road line keeps to its side; track lines straddle the track.
-        const offset = isRoadMode(line.mode) ? SIDE * (step / 2 + index * step)
-          : (index - (bundle.length - 1) / 2) * step;
-        pieces.push({ line, segment, drawn: offsetPolyline(points, offset) });
-      });
-    }
+
+    // Off screen by more than the widest thing drawn (the halo), skip it.
+    const margin = width * 2.4;
+    const [left, top] = [-shift[0] - margin, -shift[1] - margin];
+    const [right, bottom] = [overlay.width - shift[0] + margin, overlay.height - shift[1] + margin];
+    const visible = (piece) => piece.box[0] <= right && piece.box[2] >= left
+      && piece.box[1] <= bottom && piece.box[3] >= top;
 
     const arrows = overlay.map.getZoom() >= RENDER.LINE_ARROW_MIN_ZOOM;
     const drawPiece = ({ line, segment, drawn }) => {
@@ -191,16 +225,21 @@ export function linesPainter(game) {
       if (arrows && isRoadMode(line.mode)) drawDirectionArrows(ctx, drawn, width, RENDER.LINE_ARROW_SPACING_PX);
     };
 
+    // The pieces are kept relative to the camera's position when they were
+    // made, so a pan moves them all by one translation.
+    ctx.save();
+    ctx.translate(shift[0], shift[1]);
     ctx.save();
     if (selected) ctx.globalAlpha = RENDER.UNSELECTED_LINE_ALPHA;
-    for (const piece of pieces) if (piece.line !== selected) drawPiece(piece);
+    for (const piece of pieces) if (piece.line !== selected && visible(piece)) drawPiece(piece);
     ctx.restore();
     if (selected) {
       for (const piece of pieces) {
-        if (piece.line === selected) strokePath(ctx, piece.drawn, COLORS.selectionHalo, width * 2.4);
+        if (piece.line === selected && visible(piece)) strokePath(ctx, piece.drawn, COLORS.selectionHalo, width * 2.4);
       }
-      for (const piece of pieces) if (piece.line === selected) drawPiece(piece);
+      for (const piece of pieces) if (piece.line === selected && visible(piece)) drawPiece(piece);
     }
+    ctx.restore();
 
     // The segment currently being dragged, on top of everything, dashed.
     const drag = game.drag;
@@ -210,6 +249,123 @@ export function linesPainter(game) {
       drawDragLabel(ctx, points.at(-1), drag);
     }
   };
+}
+
+/**
+ * The lines' drawn shapes, kept between frames.
+ *
+ * Which segments share a stretch of road, and so each one's offset, changes
+ * only with the network. The offset outlines change only with the zoom: a
+ * pan moves every one of them by the same amount, so they are kept in pixels
+ * relative to a fixed point and drawn translated. Until Dec 19 2026 every
+ * frame projected every route point through MapLibre and offset it again —
+ * most of a frame in a city.
+ */
+class LineGeometry {
+  constructor() {
+    /** What the bundles were built from: per line, its segments and their points. */
+    this.signature = [];
+    /** @type {Array<{line:object, segment:object, offset:number, points:Float64Array}>} */
+    this.bundled = [];
+    this.builtFor = null;
+    this.built = [];
+  }
+
+  /**
+   * The pieces to draw, in the order to draw them, and the translation that
+   * puts them on screen.
+   * @returns {{pieces: Array<{line:object, segment:object, drawn:Array<[number,number]>, box:number[]}>, shift:[number,number]}}
+   */
+  pieces(network, overlay, step) {
+    if (this.changed(network)) this.bundle(network);
+    const affine = overlay.affine;
+    if (!affine) {
+      // No affine camera to keep shapes against: project afresh, untranslated.
+      return { pieces: this.bundled.map((entry) => this.piece(entry, step,
+        entry.segment.points.map(([lon, lat]) => overlay.project(lon, lat)))), shift: [0, 0] };
+    }
+    const { sx, sy } = affine;
+    if (!this.builtFor || this.builtFor.sx !== sx || this.builtFor.sy !== sy || this.builtFor.step !== step
+      || this.builtFor.bundled !== this.bundled) {
+      // Pixels relative to Mercator (0, 0) would be millions; relative to
+      // the first point they stay small.
+      const origin = this.bundled[0]?.mercator ?? [0, 0];
+      this.built = this.bundled.map((entry) => {
+        const m = entry.mercator;
+        const points = new Array(m.length / 2);
+        for (let i = 0; i < points.length; i++) {
+          points[i] = [sx * (m[2 * i] - origin[0]), sy * (m[2 * i + 1] - origin[1])];
+        }
+        return this.piece(entry, step, points);
+      });
+      this.builtFor = { sx, sy, step, bundled: this.bundled, origin };
+    }
+    const { origin } = this.builtFor;
+    return { pieces: this.built, shift: [sx * origin[0] + affine.tx, sy * origin[1] + affine.ty] };
+  }
+
+  /** One segment's outline at this zoom, and the box round it. */
+  piece({ line, segment, offset }, step, points) {
+    const drawn = offsetPolyline(points, offset * step);
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of drawn) {
+      if (x < box[0]) box[0] = x;
+      if (y < box[1]) box[1] = y;
+      if (x > box[2]) box[2] = x;
+      if (y > box[3]) box[3] = y;
+    }
+    return { line, segment, drawn, box };
+  }
+
+  /** Whether any line, segment or route differs from what was bundled. */
+  changed(network) {
+    let i = 0;
+    const signature = this.signature;
+    for (const line of network.lines.values()) {
+      if (signature[i++] !== line || signature[i++] !== line.mode || signature[i++] !== line.segments.length) return true;
+      for (const segment of line.segments) {
+        if (signature[i++] !== segment || signature[i++] !== segment.points
+          || signature[i++] !== segment.points.length) return true;
+      }
+    }
+    return i !== signature.length;
+  }
+
+  /**
+   * Group shared segments so each line in a bundle gets its own offset, in
+   * steps of the line spacing. Segments between the same pair of stops come
+   * out of the router as the same node path, so a signature built from the
+   * path's endpoints and length is enough to spot sharing without comparing
+   * whole polylines.
+   */
+  bundle(network) {
+    this.signature = [];
+    /** @type {Map<string, Array<{line:object, segment:object}>>} */
+    const bundles = new Map();
+    for (const line of network.lines.values()) {
+      this.signature.push(line, line.mode, line.segments.length);
+      for (const segment of line.segments) {
+        this.signature.push(segment, segment.points, segment.points.length);
+        const key = segmentSignature(segment, isRoadMode(line.mode));
+        if (!bundles.has(key)) bundles.set(key, []);
+        bundles.get(key).push({ line, segment });
+      }
+    }
+    this.bundled = [];
+    for (const bundle of bundles.values()) {
+      bundle.forEach(({ line, segment }, index) => {
+        if (segment.points.length < 2) return;
+        // A road line keeps to its side; track lines straddle the track.
+        const offset = isRoadMode(line.mode) ? SIDE * (0.5 + index) : index - (bundle.length - 1) / 2;
+        const mercator = new Float64Array(segment.points.length * 2);
+        segment.points.forEach(([lon, lat], i) => {
+          mercator[2 * i] = mercatorX(lon);
+          mercator[2 * i + 1] = mercatorY(lat);
+        });
+        this.bundled.push({ line, segment, offset, mercator });
+      });
+    }
+  }
 }
 
 /**
@@ -392,13 +548,7 @@ export function stopsPainter(game) {
       // The ring tracks the passenger nearest to giving up. Patience differs
       // by line — longer for one that keeps a timetable — so that is the
       // largest share of patience used, not simply the longest wait.
-      if (stop.waiting.length > 0) {
-        let nearest = 0;
-        for (const dot of stop.waiting) {
-          nearest = Math.max(nearest, (simNow - dot.waitingSince) / patienceFor(game, dot));
-        }
-        drawWaitRing(ctx, x, y, radius, nearest);
-      }
+      if (stop.waiting.length > 0) drawWaitRing(ctx, x, y, radius, patienceUsed(game, stop, simNow));
 
       if (stop.intercity) drawIntercityMark(ctx, x, y, stop.mode);
       // A stop being dragged: a ghost where it would land, red where it can't.
@@ -411,6 +561,23 @@ export function stopsPainter(game) {
       drawWaiting(ctx, x, y, stop.waiting.length, radius);
     }
   };
+}
+
+/**
+ * The largest share of patience used by anyone waiting at a stop. Worked out
+ * once per moment of sim time, not once per frame: a paused or slow game
+ * draws many frames of the same moment.
+ */
+const rings = new WeakMap();
+function patienceUsed(game, stop, simNow) {
+  const kept = rings.get(stop);
+  if (kept && kept.at === simNow && kept.waiting === stop.waiting && kept.count === stop.waiting.length) return kept.value;
+  let nearest = 0;
+  for (const dot of stop.waiting) {
+    nearest = Math.max(nearest, (simNow - dot.waitingSince) / patienceFor(game, dot));
+  }
+  rings.set(stop, { at: simNow, waiting: stop.waiting, count: stop.waiting.length, value: nearest });
+  return nearest;
 }
 
 /**

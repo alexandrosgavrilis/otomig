@@ -102,39 +102,51 @@ export function mountHud(root, game, { ticker } = {}) {
     if (game.clock.paused) game.emit('pausedByPlayer');
   });
 
+  const speedButtons = [...speeds.querySelectorAll('button')];
   function syncSpeedButtons() {
-    for (const button of speeds.querySelectorAll('button')) {
-      button.classList.toggle('on', Number(button.dataset.speed) === game.clock.speedIndex);
+    for (const button of speedButtons) {
+      const on = Number(button.dataset.speed) === game.clock.speedIndex;
+      if (button.classList.contains('on') !== on) button.classList.toggle('on', on);
     }
   }
+
+  // Looked up once. Every write below happens only when the text changes:
+  // the HUD updates every frame, and a write of the same text is still a
+  // change to the page the browser has to lay out again.
+  const el = Object.fromEntries(['hud-balance', 'hud-balance-wrap', 'hud-date', 'hud-day', 'hud-season',
+    'hud-difficulty', 'hud-difficulty-wrap', 'hud-transported', 'hud-onnetwork', 'hud-lastmonth']
+    .map((id) => [id, $(id)]));
+  const balanceCaption = el['hud-balance-wrap'].querySelector('span');
+  const set = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
   function update() {
     const stats = game.stats;
 
-    $('hud-balance').textContent = formatMoney(stats.balance);
-    $('hud-balance-wrap').dataset.trend = balanceTrend(stats);
+    set(el['hud-balance'], formatMoney(stats.balance));
+    const trend = balanceTrend(stats);
+    if (el['hud-balance-wrap'].dataset.trend !== trend) el['hud-balance-wrap'].dataset.trend = trend;
     // Hard's game-over countdown beside it while negative.
     const negative = Number.isFinite(stats.balance) && stats.balance < 0;
     const limit = game.economy.rules.gameOverMonths;
-    $('hud-balance-wrap').querySelector('span').textContent =
-      negative && limit
-        ? `${STRINGS.hud.balance} · ${limit - stats.negativeMonths} ${STRINGS.hud.monthsLeft}`
-        : STRINGS.hud.balance;
+    set(balanceCaption, negative && limit
+      ? `${STRINGS.hud.balance} · ${limit - stats.negativeMonths} ${STRINGS.hud.monthsLeft}`
+      : STRINGS.hud.balance);
 
-    $('hud-date').textContent = formatDate(game.clock);
+    set(el['hud-date'], formatDate(game.clock));
     // How far through today, so a paused or slow game still shows time moving.
-    $('hud-day').style.width = `${((game.clock.days % 1) * 100).toFixed(1)}%`;
-    $('hud-season').textContent = STRINGS.seasons[game.region.meta.season] || '';
+    const day = `${((game.clock.days % 1) * 100).toFixed(1)}%`;
+    if (el['hud-day'].style.width !== day) el['hud-day'].style.width = day;
+    set(el['hud-season'], STRINGS.seasons[game.region.meta.season] || '');
     const difficulty = DIFFICULTY[game.difficulty]?.label ?? game.difficulty;
-    if ($('hud-difficulty').textContent !== difficulty) {
-      $('hud-difficulty').textContent = difficulty;
-      $('hud-difficulty-wrap').title = STRINGS.difficultyHints[game.difficulty] || '';
+    if (el['hud-difficulty'].textContent !== difficulty) {
+      el['hud-difficulty'].textContent = difficulty;
+      el['hud-difficulty-wrap'].title = STRINGS.difficultyHints[game.difficulty] || '';
     }
 
-    $('hud-transported').textContent = formatCount(stats.transported);
-    $('hud-onnetwork').textContent = stats.onNetwork.toLocaleString();
+    set(el['hud-transported'], formatCount(stats.transported));
+    set(el['hud-onnetwork'], stats.onNetwork.toLocaleString());
 
-    renderTrend($('hud-lastmonth'), stats.lastMonthNet);
+    renderTrend(el['hud-lastmonth'], stats.lastMonthNet);
     if (ticker) renderTrend(ticker, stats.monthNet);
 
     syncSpeedButtons();
