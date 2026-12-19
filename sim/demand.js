@@ -49,12 +49,27 @@ export class DemandModel {
     /** Stop id → residents and attraction summed over its catchment. */
     this.stopTotals = new Map();
     /**
-     * Sparse pair table: `${fromId}|${toId}` → expected passengers per sim
-     * second. Only connected pairs appear, so this stays far smaller than
-     * stops².
-     * @type {Map<string, number>}
+     * The pairs that can carry anyone, flat and in table order: each one's
+     * two stops (indices into `pairStopIds`), its share of its origin's
+     * trips, and its rate — expected passengers per sim second. `origins`
+     * says which run of them starts at which stop. Only connected pairs
+     * appear, so this stays far smaller than stops². See `pairRate` for them
+     * as a map.
      */
-    this.pairRate = new Map();
+    this.pairStopIds = [];
+    this.pairFrom = new Int32Array(0);
+    this.pairTo = new Int32Array(0);
+    this.pairShare = new Float64Array(0);
+    this.rates = new Float64Array(0);
+    /** Each pair's satisfaction, kept in step with `satisfaction`. */
+    this.pairSat = new Float64Array(0);
+    /** @type {Array<{fromId:string, start:number, end:number, active:boolean}>} */
+    this.origins = [];
+    /** Stop id → its index in `pairStopIds`. */
+    this.stopIndex = new Map();
+    /** Stop index → its run in `origins`, or −1. */
+    this.originOf = new Int32Array(0);
+    this.pairRateMap = null;
     /** Trips a day the pair table carries, summed over it. See `servedShare`. */
     this.servedTripsPerDay = 0;
     /**
@@ -72,8 +87,16 @@ export class DemandModel {
      */
     this.satisfaction = new Map();
 
-    /** Ordered stop pairs the network connects, from the last rebuild. */
-    this.connected = new Set();
+    /**
+     * Stop id → its connected component on the network, from the last
+     * rebuild: two stops are connected when they share one. See `buildPairs`.
+     * @type {Map<string, string>}
+     */
+    this.componentOf = new Map();
+    /** Stop id → its distance-weighted attraction of the whole region, by position. */
+    this.weightCache = new Map();
+    /** Satisfaction moved since the rates were last worked out. */
+    this.ratesStale = false;
     /** `flows()` merged and sorted, until the next rebuild. */
     this.sortedFlows = null;
 
@@ -86,23 +109,45 @@ export class DemandModel {
   }
 
   /**
-   * Rebuild the pair table if the network, the month or the fare has changed.
-   * Called every tick but almost always returns immediately — the spec is
-   * explicit that this must never run per frame.
+   * Bring the pair table up to date, doing only what is stale. Called every
+   * tick but almost always returns immediately — the spec is explicit that
+   * this must never run per frame.
+   *
+   * A change of network or month rebuilds it all. Satisfaction (a dot giving
+   * up, the daily recovery) and the fare only scale each pair's rate, so they
+   * recompute the rates alone over the pairs already found. Until Dec 19 2026
+   * every give-up rebuilt everything: in Athens, with hundreds waiting, a
+   * 70–200 ms hitch every few seconds.
    */
   refreshIfNeeded(clock, fareMultiplier) {
-    if (this.builtForVersion === this.network.version &&
-        this.builtForMonth === clock.month &&
-        this.builtForFare === fareMultiplier) return false;
+    const structural = this.builtForVersion !== this.network.version
+      || this.builtForMonth !== clock.month;
+    if (!structural && !this.ratesStale && this.builtForFare === fareMultiplier) return false;
 
-    this.rebuild(clock.month, fareMultiplier);
+    if (structural) {
+      // -1 means forced: a tuned constant may have changed what a stop's
+      // denominator is, so nothing cached survives it.
+      if (this.builtForVersion === -1) this.weightCache.clear();
+      const network = this.builtForVersion !== this.network.version;
+      const before = this.catchment;
+      this.scaleResidents(clock.month);
+      this.buildCatchments();
+      // A new month changes how many live in each catchment, not which
+      // pairs there are or their shares — unless the cells each stop
+      // covers changed too.
+      if (network || !sameEntries(before, this.catchment)) this.buildPairs();
+      this.buildUnservedMap();
+    }
+    this.buildRates(fareMultiplier);
     this.builtForVersion = this.network.version;
     this.builtForMonth = clock.month;
     this.builtForFare = fareMultiplier;
     return true;
   }
 
+  /** Rebuild everything from scratch, for this month and fare. */
   rebuild(month, fareMultiplier) {
+    this.weightCache.clear();
     this.scaleResidents(month);
     this.buildCatchments();
     this.buildPairTable(month, fareMultiplier);
@@ -137,7 +182,7 @@ export class DemandModel {
   buildCatchments() {
     const { cols, rows, cellM, attraction } = this.region.demand;
     const { residents } = this;
-    this.catchment.clear();
+    this.catchment = new Map();
     this.stopTotals.clear();
 
     const servedIds = new Set();
@@ -151,35 +196,41 @@ export class DemandModel {
     }
     if (stops.length === 0) return;
 
-    // Precompute stop positions in local metres once.
-    const positions = stops.map((stop) => {
+    // Each stop claims the cells within its walking radius, unless an
+    // earlier stop is strictly nearer — so a cell goes to its nearest stop,
+    // the first of them on a tie, as when every cell searched every stop.
+    // Only cells near a stop are looked at: a city's cells × stops was most
+    // of a rebuild.
+    const owner = new Int32Array(cols * rows).fill(-1);
+    const best = new Float64Array(cols * rows).fill(Infinity);
+    stops.forEach((stop, s) => {
       const [x, y] = this.frame.toLocal(stop.lon, stop.lat);
-      return { stop, x, y, radius: DEMAND.CATCHMENT_M[stop.mode] };
-    });
-
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        const index = row * cols + col;
-        if (residents[index] === 0 && attraction[index] === 0) continue;
-        const cx = (col + 0.5) * cellM;
-        const cy = (row + 0.5) * cellM;
-
-        let nearest = null;
-        let nearestDist = Infinity;
-        for (const position of positions) {
-          const distance = Math.hypot(position.x - cx, position.y - cy);
-          if (distance <= position.radius && distance < nearestDist) {
-            nearestDist = distance;
-            nearest = position.stop;
+      const radius = DEMAND.CATCHMENT_M[stop.mode];
+      const c0 = Math.max(0, Math.floor((x - radius) / cellM - 0.5));
+      const c1 = Math.min(cols - 1, Math.ceil((x + radius) / cellM - 0.5));
+      const r0 = Math.max(0, Math.floor((y - radius) / cellM - 0.5));
+      const r1 = Math.min(rows - 1, Math.ceil((y + radius) / cellM - 0.5));
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          const index = row * cols + col;
+          if (residents[index] === 0 && attraction[index] === 0) continue;
+          const distance = Math.hypot(x - (col + 0.5) * cellM, y - (row + 0.5) * cellM);
+          if (distance <= radius && distance < best[index]) {
+            best[index] = distance;
+            owner[index] = s;
           }
         }
-        if (!nearest) continue;
-
-        this.catchment.set(index, nearest.id);
-        const totals = this.stopTotals.get(nearest.id);
-        totals.residents += residents[index];
-        totals.attraction += attraction[index];
       }
+    });
+
+    // In cell order, as before, so every sum adds up in the same order.
+    for (let index = 0; index < owner.length; index++) {
+      if (owner[index] < 0) continue;
+      const id = stops[owner[index]].id;
+      this.catchment.set(index, id);
+      const totals = this.stopTotals.get(id);
+      totals.residents += residents[index];
+      totals.attraction += attraction[index];
     }
   }
 
@@ -213,124 +264,221 @@ export class DemandModel {
    * its share and that demand is lost.
    */
   buildPairTable(month, fareMultiplier) {
-    this.pairRate.clear();
-    this.spawnTable = null;
-    this.connected = new Set();
-    this.sortedFlows = null;
-    this.servedTripsPerDay = 0;
-    const stops = [...this.network.stops.values()];
-    if (stops.length < 2) return;
-
-    // Fare elasticity: demand scales by (price multiplier) ^ -0.3.
-    const fareFactor = fareMultiplier ** DEMAND.FARE_EXPONENT;
-
-    const { cols, rows, cellM, attraction } = this.region.demand;
-    const connected = this.connectedPairs();
-    this.connected = connected;
-
-    for (const from of stops) {
-      const totals = this.stopTotals.get(from.id);
-      if (!totals?.served || totals.residents <= 0) continue;
-
-      const tripsPerDay = totals.residents * DEMAND.TRIPS_PER_RESIDENT;
-      if (tripsPerDay <= 0) continue;
-
-      const [fx, fy] = this.frame.toLocal(from.lon, from.lat);
-
-      // Denominator: the whole region's attraction, distance-weighted.
-      let totalWeight = 0;
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < cols; col++) {
-          const index = row * cols + col;
-          const a = attraction[index];
-          if (a <= 0) continue;
-          const distance = Math.hypot((col + 0.5) * cellM - fx, (row + 0.5) * cellM - fy);
-          totalWeight += a * decay(distance);
-        }
-      }
-      if (totalWeight <= 0) continue;
-
-      for (const to of stops) {
-        if (to.id === from.id) continue;
-        const key = pairKey(from.id, to.id);
-        if (!connected.has(key)) continue;
-
-        const toTotals = this.stopTotals.get(to.id);
-        if (!toTotals?.served || toTotals.attraction <= 0) continue;
-
-        const distance = this.frame.distance(from.lon, from.lat, to.lon, to.lat);
-        const weight = toTotals.attraction * decay(distance);
-        if (weight <= 0) continue;
-
-        const share = weight / totalWeight;
-        const satisfaction = this.satisfaction.get(key) ?? 1;
-        const perDay = tripsPerDay * share * satisfaction * fareFactor;
-        this.servedTripsPerDay += perDay;
-
-        /*
-         * Convert a daily trip count into the true average spawn rate per sim
-         * second — the hinge the whole two-clock model turns on.
-         *
-         * A day is 18 h = 64,800 seconds of real service, so the real rate is
-         * perDay / 64,800. One calendar day shows only 200 sim seconds, so
-         * over a day we actually spawn perDay / 324 dots — and the reporting
-         * side multiplies daily totals back up by exactly that 324. The two
-         * cancel, which is what makes the fast calendar honest.
-         *
-         * 64,800 is DAILY_SCALE × simSecondsPerDay, written that way so
-         * changing any clock constant in config.js keeps this correct.
-         */
-        this.pairRate.set(key, perDay / (CLOCK.DAILY_SCALE * Clock.simSecondsPerDay));
-      }
-    }
+    this.buildPairs();
+    this.buildRates(fareMultiplier);
   }
 
   /**
-   * Which ordered stop pairs the network can actually carry someone between.
-   *
-   * A simple reachability closure over "same line" and "same interchange"
-   * edges. The passenger router works out the actual best route later; this
-   * only decides whether a pair may spawn at all.
-   * @returns {Set<string>}
+   * Which pairs can carry anyone, and each one's share of its origin's
+   * trips: attraction × f(distance) over the whole region's. Depends on the
+   * network alone, so satisfaction and the fare never redo it.
    */
-  connectedPairs() {
-    /** Stop id → stop ids reachable in one line ride or one walk. */
-    const neighbours = new Map();
-    const add = (a, b) => {
-      if (!neighbours.has(a)) neighbours.set(a, new Set());
-      neighbours.get(a).add(b);
+  buildPairs() {
+    this.buildComponents();
+    const stops = [...this.network.stops.values()];
+    const count = stops.length;
+    const component = stops.map((stop) => this.componentOf.get(stop.id));
+    // What each stop draws as a destination: nothing unless it is served.
+    const draw = stops.map((stop) => {
+      const totals = this.stopTotals.get(stop.id);
+      return totals?.served && totals.attraction > 0 ? totals.attraction : 0;
+    });
+    const from = [];
+    const to = [];
+    const shares = [];
+    const origins = [];
+
+    for (let f = 0; count >= 2 && f < count; f++) {
+      const origin = stops[f];
+      if (!this.stopTotals.get(origin.id)?.served) continue;
+      const totalWeight = this.regionWeight(origin);
+      if (totalWeight <= 0) continue;
+
+      const start = to.length;
+      for (let t = 0; t < count; t++) {
+        if (t === f || draw[t] === 0 || component[t] !== component[f]) continue;
+        const distance = this.frame.distance(origin.lon, origin.lat, stops[t].lon, stops[t].lat);
+        const weight = draw[t] * decay(distance);
+        if (weight <= 0) continue;
+        from.push(f);
+        to.push(t);
+        shares.push(weight / totalWeight);
+      }
+      if (to.length > start) origins.push({ fromId: origin.id, start, end: to.length, active: false });
+    }
+    this.pairStopIds = stops.map((stop) => stop.id);
+    this.stopIndex = new Map(this.pairStopIds.map((id, i) => [id, i]));
+    this.pairFrom = Int32Array.from(from);
+    this.pairTo = Int32Array.from(to);
+    this.pairShare = Float64Array.from(shares);
+    this.rates = new Float64Array(to.length);
+    this.origins = origins;
+    this.originOf = new Int32Array(count).fill(-1);
+    origins.forEach((origin, i) => { this.originOf[from[origin.start]] = i; });
+    this.pairSat = new Float64Array(to.length).fill(1);
+    for (const [key, value] of this.satisfaction) this.setPairSatisfaction(key, value);
+  }
+
+  /** A pair's key, `${fromId}|${toId}`, as satisfaction and the map view use. */
+  pairKeyAt(i) {
+    return pairKey(this.pairStopIds[this.pairFrom[i]], this.pairStopIds[this.pairTo[i]]);
+  }
+
+  /** Copy one pair's satisfaction into the flat table, if it is in it. */
+  setPairSatisfaction(key, value) {
+    const bar = key.indexOf('|');
+    const f = this.stopIndex.get(key.slice(0, bar));
+    const t = this.stopIndex.get(key.slice(bar + 1));
+    if (f === undefined || t === undefined || this.originOf[f] < 0) return;
+    // An origin's pairs run in stop order, so its destination is found by halving.
+    let { start: lo, end: hi } = this.origins[this.originOf[f]];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.pairTo[mid] < t) lo = mid + 1; else hi = mid;
+    }
+    if (lo < this.origins[this.originOf[f]].end && this.pairTo[lo] === t) this.pairSat[lo] = value ?? 1;
+  }
+
+  /**
+   * A stop's denominator: the whole region's attraction, distance-weighted
+   * from where it stands. Kept by position, since a stop that has not moved
+   * has the same one.
+   */
+  regionWeight(stop) {
+    const cached = this.weightCache.get(stop.id);
+    if (cached && cached.lon === stop.lon && cached.lat === stop.lat) return cached.weight;
+
+    const { cols, rows, cellM, attraction } = this.region.demand;
+    const [fx, fy] = this.frame.toLocal(stop.lon, stop.lat);
+    let weight = 0;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const index = row * cols + col;
+        const a = attraction[index];
+        if (a <= 0) continue;
+        const distance = Math.hypot((col + 0.5) * cellM - fx, (row + 0.5) * cellM - fy);
+        weight += a * decay(distance);
+      }
+    }
+    this.weightCache.set(stop.id, { lon: stop.lon, lat: stop.lat, weight });
+    return weight;
+  }
+
+  /**
+   * How many travel each pair: the origin's trips × the pair's share ×
+   * satisfaction × the fare's effect, as a rate per sim second.
+   */
+  buildRates(fareMultiplier) {
+    this.pairRateMap = null;
+    this.spawnTable = null;
+    this.sortedFlows = null;
+    this.servedTripsPerDay = 0;
+    this.ratesStale = false;
+
+    // Fare elasticity: demand scales by (price multiplier) ^ -0.3.
+    const fareFactor = fareMultiplier ** DEMAND.FARE_EXPONENT;
+    /*
+     * Convert a daily trip count into the true average spawn rate per sim
+     * second — the hinge the whole two-clock model turns on.
+     *
+     * A day is 18 h = 64,800 seconds of real service, so the real rate is
+     * perDay / 64,800. One calendar day shows only 200 sim seconds, so
+     * over a day we actually spawn perDay / 324 dots — and the reporting
+     * side multiplies daily totals back up by exactly that 324. The two
+     * cancel, which is what makes the fast calendar honest.
+     *
+     * 64,800 is DAILY_SCALE × simSecondsPerDay, written that way so
+     * changing any clock constant in config.js keeps this correct.
+     */
+    const perSimSecond = CLOCK.DAILY_SCALE * Clock.simSecondsPerDay;
+    const { pairShare, pairSat, rates } = this;
+    // The running total `spawn` picks from. A pair that carries nobody adds
+    // nothing to it, so it can never be picked.
+    const cumulative = new Float64Array(rates.length);
+    let total = 0;
+
+    for (const origin of this.origins) {
+      const totals = this.stopTotals.get(origin.fromId);
+      const tripsPerDay = totals.residents * DEMAND.TRIPS_PER_RESIDENT;
+      origin.active = totals.residents > 0 && tripsPerDay > 0;
+      if (!origin.active) {
+        rates.fill(0, origin.start, origin.end);
+        cumulative.fill(total, origin.start, origin.end);
+        continue;
+      }
+      for (let i = origin.start; i < origin.end; i++) {
+        const perDay = tripsPerDay * pairShare[i] * pairSat[i] * fareFactor;
+        this.servedTripsPerDay += perDay;
+        rates[i] = perDay / perSimSecond;
+        total += Math.max(0, rates[i]);
+        cumulative[i] = total;
+      }
+    }
+    this.spawnTable = { cumulative, total };
+  }
+
+  /**
+   * The pair table as a map, `${fromId}|${toId}` → passengers per sim
+   * second, for the panels and the tests. Built when first asked for after
+   * a change; play itself reads the flat arrays.
+   * @type {Map<string, number>}
+   */
+  get pairRate() {
+    if (!this.pairRateMap) {
+      this.pairRateMap = new Map();
+      for (const origin of this.origins) {
+        if (!origin.active) continue;
+        for (let i = origin.start; i < origin.end; i++) this.pairRateMap.set(this.pairKeyAt(i), this.rates[i]);
+      }
+    }
+    return this.pairRateMap;
+  }
+
+  /**
+   * Which stops the network can carry someone between: connected
+   * components over "same line" and "same interchange", both of which work
+   * both ways. The passenger router works out the actual best route later;
+   * this only decides whether a pair may spawn at all. It was a breadth-first
+   * search from every stop into a set of every pair — a third of all the
+   * CPU a city spent in play.
+   */
+  buildComponents() {
+    const parent = new Map();
+    const find = (id) => {
+      if (!parent.has(id)) parent.set(id, id);
+      let root = id;
+      while (parent.get(root) !== root) root = parent.get(root);
+      while (parent.get(id) !== root) {
+        const next = parent.get(id);
+        parent.set(id, root);
+        id = next;
+      }
+      return root;
+    };
+    const join = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent.set(ra, rb);
     };
 
     for (const stop of this.network.stops.values()) {
-      add(stop.id, stop.id);
-      for (const { stop: walkable } of this.network.walkableFrom(stop)) {
-        add(stop.id, walkable.id);
-        add(walkable.id, stop.id);
-      }
+      find(stop.id);
+      for (const { stop: walkable } of this.network.walkableFrom(stop)) join(stop.id, walkable.id);
     }
     // A line with no vehicles carries nobody, so it connects nothing.
     for (const line of this.network.activeLines) {
-      for (const a of line.stops) {
-        for (const b of line.stops) if (a !== b) add(a, b);
-      }
+      for (let i = 1; i < line.stops.length; i++) join(line.stops[0], line.stops[i]);
     }
 
-    // Transitive closure by breadth-first search from each stop.
-    const connected = new Set();
-    for (const start of this.network.stops.keys()) {
-      const seen = new Set([start]);
-      const queue = [start];
-      while (queue.length) {
-        const current = queue.shift();
-        for (const next of neighbours.get(current) || []) {
-          if (seen.has(next)) continue;
-          seen.add(next);
-          queue.push(next);
-          connected.add(pairKey(start, next));
-        }
-      }
-    }
-    return connected;
+    this.componentOf = new Map();
+    for (const id of parent.keys()) this.componentOf.set(id, find(id));
+  }
+
+  /** Whether the network can carry anyone from one stop to another. */
+  isConnected(fromId, toId) {
+    if (fromId === toId) return false;
+    const component = this.componentOf.get(fromId);
+    return component !== undefined && component === this.componentOf.get(toId);
   }
 
   /**
@@ -377,14 +525,8 @@ export class DemandModel {
   spawn(simSeconds) {
     const born = [];
     if (simSeconds <= 0) return born;
-    if (!this.spawnTable) {
-      const keys = [...this.pairRate.keys()];
-      const cumulative = new Float64Array(keys.length);
-      let total = 0;
-      keys.forEach((key, i) => { total += Math.max(0, this.pairRate.get(key)); cumulative[i] = total; });
-      this.spawnTable = { keys, cumulative, total };
-    }
-    const { keys, cumulative, total } = this.spawnTable;
+    if (!this.spawnTable) return born;
+    const { cumulative, total } = this.spawnTable;
     if (total <= 0) return born;
 
     this.carry += total * simSeconds;
@@ -393,13 +535,12 @@ export class DemandModel {
       // The first pair whose running total passes a random point.
       const target = this.random() * total;
       let lo = 0;
-      let hi = keys.length - 1;
+      let hi = cumulative.length - 1;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
         if (cumulative[mid] > target) hi = mid; else lo = mid + 1;
       }
-      const [fromId, toId] = keys[lo].split('|');
-      born.push({ fromId, toId });
+      born.push({ fromId: this.pairStopIds[this.pairFrom[lo]], toId: this.pairStopIds[this.pairTo[lo]] });
     }
     return born;
   }
@@ -427,7 +568,7 @@ export class DemandModel {
     if (!from) return [];
     const result = [];
     for (const to of this.network.stops.values()) {
-      if (to.id === fromId || !this.connected.has(pairKey(fromId, to.id))) continue;
+      if (!this.isConnected(fromId, to.id)) continue;
       const attraction = this.stopTotals.get(to.id)?.attraction ?? 0;
       const weight = attraction * decay(this.frame.distance(from.lon, from.lat, to.lon, to.lat));
       if (weight > 0) result.push({ toId: to.id, weight });
@@ -488,10 +629,12 @@ export class DemandModel {
   penalise(fromId, toId) {
     const key = pairKey(fromId, toId);
     const current = this.satisfaction.get(key) ?? 1;
-    this.satisfaction.set(key, Math.max(PATIENCE.SATISFACTION_FLOOR,
-      current - PATIENCE.GIVE_UP_PENALTY * this.passengersPerDot));
-    // Force a rebuild so the lower satisfaction shows up in spawn rates.
-    this.builtForVersion = -1;
+    const value = Math.max(PATIENCE.SATISFACTION_FLOOR,
+      current - PATIENCE.GIVE_UP_PENALTY * this.passengersPerDot);
+    this.satisfaction.set(key, value);
+    this.setPairSatisfaction(key, value);
+    // The lower satisfaction shows up in the spawn rates from the next tick.
+    this.ratesStale = true;
   }
 
   /** Satisfaction creeps back toward 1 each calendar day. */
@@ -499,10 +642,12 @@ export class DemandModel {
     let changed = false;
     for (const [key, value] of this.satisfaction) {
       if (value >= 1) continue;
-      this.satisfaction.set(key, Math.min(1, value + PATIENCE.RECOVERY_PER_DAY));
+      const recovered = Math.min(1, value + PATIENCE.RECOVERY_PER_DAY);
+      this.satisfaction.set(key, recovered);
+      this.setPairSatisfaction(key, recovered);
       changed = true;
     }
-    if (changed) this.builtForVersion = -1;
+    if (changed) this.ratesStale = true;
   }
 
   /** Residents within any stop's walking radius, over all residents. */
@@ -541,6 +686,13 @@ export class DemandModel {
     this.randomState = data?.random ?? 1;
     this.builtForVersion = -1;
   }
+}
+
+/** Whether two maps hold the same keys with the same values. */
+function sameEntries(a, b) {
+  if (a.size !== b.size) return false;
+  for (const [key, value] of a) if (b.get(key) !== value) return false;
+  return true;
 }
 
 /** Distance decay. People walk under 800 m, so those trips never ride. */
