@@ -211,6 +211,7 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
         <div class="ng-alt" id="ng-cached-wrap" hidden>
           <label class="ng-label">${STRINGS.newGame.cached}</label>
           <ul class="ng-results" id="ng-cached"></ul>
+          <div class="ng-hint">${STRINGS.newGame.cachedHint}</div>
         </div>
 
         <footer class="ng-attr">${ATTRIBUTION.osm}</footer>
@@ -459,7 +460,7 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
     }
   });
 
-  // Offer anything already in the cache.
+  // The Areas: every map already imported here, empty, to start a new game on.
   listRegions().then((keys) => {
     if (!keys.length) return;
     $('ng-cached-wrap').hidden = false;

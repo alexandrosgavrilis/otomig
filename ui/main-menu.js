@@ -5,14 +5,13 @@
  * across the screen (render/menu-scene.js), the logo at the top, and in the
  * bottom-right corner — a triangle a third of the screen, edged in black —
  * PLAY, LOAD and SETTINGS. PLAY goes on to choosing a place; LOAD and
- * SETTINGS open small cards in the corner. The menu music plays here.
+ * SETTINGS open small cards in the corner, LOAD's opening a save file. The
+ * menu music plays here.
  */
 
 import { STRINGS } from './strings.js';
 import { mountMenuScene } from '../render/menu-scene.js';
-import { listSaveSlots, loadGame, importSaveFile, deleteSaveSlot } from '../model/save.js';
-import { formatDate } from '../sim/clock.js';
-import { formatMoney } from '../sim/economy.js';
+import { importSaveFile } from '../model/save.js';
 import { loadAudioSettings, saveAudioSettings } from './audio-settings.js';
 import { playMenuMusic, setMusicMuted, musicState } from './music.js';
 import { currentTheme, toggleTheme } from './theme.js';
@@ -41,8 +40,6 @@ export function mountMainMenu(root, { onPlay, onResume, signal }) {
 
       <div class="mm-card" id="mm-load-card" hidden>
         <h2>${words.load}</h2>
-        <ul class="mm-saves" id="mm-continue"></ul>
-        <p class="mm-muted" id="mm-no-saves" hidden>${words.noSaves}</p>
         <button type="button" id="mm-open-file">${STRINGS.newGame.openFile}</button>
         <input type="file" id="mm-file" accept=".otomig,.json,.gz,application/json,application/gzip" hidden />
         <p class="mm-muted">${STRINGS.newGame.openFileHint}</p>
@@ -76,7 +73,7 @@ export function mountMainMenu(root, { onPlay, onResume, signal }) {
 
   $('mm-play').addEventListener('click', () => onPlay());
 
-  // ─── Load: saves in this browser, or a save file from anywhere ──────────
+  // ─── Load: a save file, from anywhere ─────────────────────────────────────
   const status = (message) => { $('mm-status').hidden = !message; $('mm-status').textContent = message || ''; };
   async function resume(loading) {
     status(STRINGS.newGame.loadingSave);
@@ -84,53 +81,10 @@ export function mountMainMenu(root, { onPlay, onResume, signal }) {
     if (result.error) { status(STRINGS.saves[result.error] || result.error); return; }
     onResume(result);
   }
-  /** A bin: the first click arms it, the second throws the save away. */
-  const BIN = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor"
-    d="M6 1h4l.5 1H14v2H2V2h3.5zM3 5h10l-.8 10H3.8zm3 2v6h1V7zm3 0v6h1V7z"/></svg>`;
-
-  function listSaves() {
-    listSaveSlots().then((saves) => {
-      const list = $('mm-continue');
-      list.innerHTML = '';
-      $('mm-no-saves').hidden = saves.length > 0;
-      for (const save of saves.slice(0, 8)) {
-        const item = document.createElement('li');
-        const date = save.date
-          ? formatDate({ dayOfMonth: save.date.day, month: save.date.month, year: save.date.year }) : '';
-        item.innerHTML = '<b></b><span></span>';
-        item.querySelector('b').textContent = save.regionName || STRINGS.newGame.unnamed;
-        item.querySelector('span').textContent = [
-          date,
-          Number.isFinite(save.balance) ? formatMoney(save.balance) : '',
-          save.auto ? STRINGS.newGame.autosave : '',
-        ].filter(Boolean).join(' · ');
-        item.addEventListener('click', () => resume(loadGame(save.slot)));
-
-        const bin = document.createElement('button');
-        bin.type = 'button';
-        bin.className = 'mm-bin';
-        bin.innerHTML = BIN;
-        bin.title = bin.ariaLabel = words.deleteSave;
-        bin.addEventListener('click', (event) => {
-          event.stopPropagation(); // Not a click on the save, which loads it.
-          if (!bin.classList.contains('armed')) {
-            bin.classList.add('armed');
-            bin.title = bin.ariaLabel = words.confirmDelete;
-            return;
-          }
-          deleteSaveSlot(save.slot).then(listSaves)
-            .catch((error) => console.warn('deleting a save failed:', error));
-        });
-        item.appendChild(bin);
-        list.appendChild(item);
-      }
-    }).catch((error) => console.warn('listing saves failed:', error));
-  }
 
   $('mm-load').addEventListener('click', () => {
     show('load');
     status('');
-    listSaves();
   });
   $('mm-open-file').addEventListener('click', () => $('mm-file').click());
   $('mm-file').addEventListener('change', (event) => {

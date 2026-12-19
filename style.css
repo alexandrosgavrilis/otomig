@@ -601,6 +601,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .game-menu hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
 .game-menu button.danger { color: var(--danger); border-color: var(--danger-faint); }
 .game-menu button.danger:hover { border-color: var(--danger); }
+/* A way out of an unsaved game, armed by a first click as the save bins
+   were (Alex, Dec 18 2026): filled red, asking for a second. */
+.game-menu button.armed, .game-menu button.armed:hover {
+  color: #fff; background: var(--danger-solid); border-color: var(--danger-solid);
+}
 
 /* ─── Build track ─────────────────────────────────────────────────────────── */
 
@@ -845,23 +850,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .mm-card .mm-back { margin-top: 6px; text-align: center; }
 .mm-muted, .mm-status { margin: 0; font-size: 12px; color: var(--ink-soft); }
 .mm-status { color: var(--ink); }
-.mm-saves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.mm-saves li {
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
-}
-.mm-saves li:hover { border-color: var(--accent); }
-/* A save's bin (Alex, Dec 18 2026): red, and armed by a first click — filled
-   red, asking for a second — so a stray click never loses a game. */
-.mm-saves li { position: relative; padding-right: 38px; }
-.mm-saves .mm-bin {
-  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
-  display: flex; padding: 5px;
-  color: var(--danger); background: none; border: 1px solid transparent; border-radius: 4px;
-}
-.mm-saves .mm-bin:hover { border-color: var(--danger-faint); }
-.mm-saves .mm-bin.armed { color: #fff; background: var(--danger-solid); border-color: var(--danger-solid); }
-.mm-saves li span { font-size: 12px; color: var(--ink-soft); }
 
 /* A narrow screen has no room for the buttons in a corner: the triangle
    gives way to a band along the bottom. */

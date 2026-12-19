@@ -1168,10 +1168,8 @@ export const RENDER = {
 
 export const SAVE = {
   DB_NAME: 'otomig',
-  DB_VERSION: 1,
-  /** Autosave every in-game month. [spec] */
-  AUTOSAVE_MONTHLY: true,
-  SAVE_SLOTS: 3,
+  /** 2 since Dec 19 2026: games are saved to files, and the saves store is gone. */
+  DB_VERSION: 2,
 };
 
 // ─── Attribution ──────────────────────────────────────────────────────────────

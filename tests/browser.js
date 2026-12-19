@@ -160,9 +160,9 @@ try {
   check('…and back', (await themed()).theme === 'light');
   await page.click('#mm-settings-card [data-back]');
   await page.click('#mm-load');
-  // The list fills from IndexedDB a moment after the click.
-  check('Load says when nothing is saved yet', await page.waitForSelector('#mm-no-saves', { state: 'visible', timeout: 5000 })
-    .then(() => true, () => false));
+  // Saves are files only (Alex, Dec 19 2026): Load offers one, and no list.
+  check('Load opens a save file, with no list of saves in the browser',
+    await page.isVisible('#mm-open-file') && !(await page.$('#mm-continue')));
   await page.click('#mm-load-card [data-back]');
   check('…and Back returns to the three buttons', await page.isVisible('#mm-play'));
 
@@ -763,19 +763,12 @@ try {
   await page.screenshot({ path: join(SHOTS, '7-heat-with-network.png') });
   await page.click('#t-heat');
 
-  // Save and load round trip through IndexedDB.
+  // Save and load round trip through a save file, compressed and back.
   const roundTrip = await page.evaluate(async () => {
-    const { saveGame, loadGame, manualSlot } = await import('/model/save.js');
+    const { encodeSaveFile, decodeSaveFile, restore } = await import('/model/save.js');
     const game = window.otomig.game;
-    const key = 'browser-test-region';
-    // The save references a region by key, so the region must be cached first.
-    const { putRegion } = await import('/data/cache.js');
-    await putRegion(key, JSON.parse(JSON.stringify({
-      ...game.region,
-      occupancy: { ...game.region.occupancy, bits: Array.from(game.region.occupancy.bits) },
-    })));
-    await saveGame(game, key);
-    const result = await loadGame(manualSlot(key));
+    const { blob } = await encodeSaveFile(game, 'browser-test-region');
+    const result = await restore(await decodeSaveFile(blob));
     if (result.error) return { error: result.error };
     return {
       stops: result.game.network.stops.size,
@@ -789,7 +782,7 @@ try {
     };
   });
 
-  check('a save round-trips through IndexedDB', !roundTrip.error, roundTrip.error);
+  check('a save round-trips through a save file', !roundTrip.error, roundTrip.error);
   check('the reload restores every stop', roundTrip.stops === roundTrip.originalStops,
     `${roundTrip.stops} vs ${roundTrip.originalStops}`);
   check('the reload restores the lines', roundTrip.lines > 0);
@@ -1740,6 +1733,9 @@ try {
   }
 
   // ─── Saving progress, and carrying it to another device ───────────────────
+  /** The save file written here, and its lines, for carrying on later from the start screen. */
+  let savedFile = null;
+  let savedLines = 0;
   {
     await page.keyboard.press('Escape');
     const snapshot = () => page.evaluate(() => {
@@ -1752,15 +1748,29 @@ try {
       };
     });
     const saved = await snapshot();
-    // Save and load live in the cog's menu, beside Finances.
+    // Save and load live in the cog's menu, beside Finances. Save writes the
+    // file — the one way to save since Dec 19 2026.
     check('the save buttons are tucked away until the cog is pressed',
       !(await page.isVisible('#s-save')));
     await page.click('#s-menu');
     check('…and the cog opens a menu holding them', await page.isVisible('#s-save')
-      && await page.isVisible('#s-main-menu') && await page.isVisible('#s-audio'));
-    await page.click('#s-save');
-    await page.waitForTimeout(400);
-    check('…which closes once a choice is made', !(await page.isVisible('#game-menu')));
+      && await page.isVisible('#s-load') && await page.isVisible('#s-main-menu') && await page.isVisible('#s-audio'));
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30000 }),
+      page.click('#s-save'),
+    ]);
+    const filePath = await download.path();
+    savedFile = filePath;
+    savedLines = saved.lines;
+    check('Save downloads the game as one compressed file',
+      /\.otomig$/.test(download.suggestedFilename()), download.suggestedFilename());
+    check('…and the menu closes once a choice is made', !(await page.isVisible('#game-menu')));
+    const leaving = () => page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    check('with nothing changed since, closing the tab asks nothing', !(await leaving()));
 
     // Change things, then Load: everything must come back as saved. Until
     // Oct 17 2026 Load quietly started a fresh game on the same map.
@@ -1769,36 +1779,37 @@ try {
       game.bulldoze([...game.network.lines.values()].at(-1));
     });
     const changed = await snapshot();
-    // The old screen's handle goes away; wait for the loaded screen's own.
-    await page.evaluate(() => { window.otomig = null; });
+    check('with unsaved changes, closing the tab asks first', await leaving());
     await page.click('#s-menu');
     await page.click('#s-load');
+    const asked = await page.evaluate(() => ({
+      armed: document.getElementById('s-load').classList.contains('armed'),
+      text: document.getElementById('s-load').textContent,
+      open: !document.getElementById('game-menu').hidden,
+    }));
+    check('…and Load asks first, in red, keeping the menu open', asked.armed && asked.open
+      && /Not saved/.test(asked.text), JSON.stringify(asked));
+    // The old screen's handle goes away; wait for the loaded screen's own.
+    await page.evaluate(() => { window.otomig = null; });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#s-load')]);
+    await chooser.setFiles(filePath);
     await page.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 30000 });
     await page.waitForTimeout(300);
     const loaded = await snapshot();
-    check('Load really restores the network and the money saved',
+    check('a second click loads the file, restoring the network and the money saved',
       changed.lines < saved.lines && loaded.lines === saved.lines && loaded.stops === saved.stops
       && loaded.balance === saved.balance && loaded.names === saved.names,
       JSON.stringify({ saved, changed, loaded }));
+    check('…the Load button back as it was', await page.evaluate(() =>
+      !document.getElementById('s-load').classList.contains('armed')));
 
     const paused = await page.evaluate(() => window.otomig.game.clock.paused);
     await page.keyboard.press('Space');
     check('after a load only one game runs: Space pauses once, not twice',
       await page.evaluate((was) => window.otomig.game.clock.paused !== was, paused));
-
-    // Save to file, then open it in a browser with nothing in it at all. The
-    // clock stopped first (from code, so no pause screen): Space above set it
-    // running, and a day ending between the reading and the file moved the money.
     await page.evaluate(() => window.otomig.game.clock.setSpeedIndex(0));
-    const exported = await snapshot();
-    const [download] = await Promise.all([
-      page.waitForEvent('download', { timeout: 30000 }),
-      page.click('#s-menu').then(() => page.click('#s-export')),
-    ]);
-    const filePath = await download.path();
-    check('Save to file downloads one compressed file',
-      /\.otomig$/.test(download.suggestedFilename()), download.suggestedFilename());
 
+    // Open the file in a browser with nothing in it at all.
     // A browser whose system is dark, which has never been told otherwise.
     const fresh = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
     const other = await fresh.newPage();
@@ -1821,27 +1832,23 @@ try {
       };
     });
     check('a save file opens in a browser that has never seen the map, network and money intact',
-      elsewhere.lines === exported.lines && elsewhere.stops === exported.stops
-      && elsewhere.balance === exported.balance && elsewhere.names === exported.names,
-      JSON.stringify({ exported, elsewhere }));
-    const cachedThere = await other.evaluate(async () => {
+      elsewhere.lines === saved.lines && elsewhere.stops === saved.stops
+      && elsewhere.balance === saved.balance && elsewhere.names === saved.names,
+      JSON.stringify({ saved, elsewhere }));
+    const cachedThere = await other.waitForFunction(async () => {
       const { listRegions } = await import('/data/cache.js');
-      return (await listRegions()).length;
-    });
-    check('…and caches its map there, so it is never imported again', cachedThere === 1, `${cachedThere}`);
+      return (await listRegions()).length === 1;
+    }, null, { timeout: 10000 }).then(() => true, () => false);
+    check('…and keeps its map there, so it is never imported again', cachedThere);
 
-    // That browser now lists the save to carry on from, after a reload.
-    await other.evaluate(() => document.getElementById('s-save').click());
-    await other.waitForTimeout(400);
+    // That map is now one of the Areas a new game can start on.
     await other.reload({ waitUntil: 'load' });
-    await other.click('#mm-load');
-    await other.waitForSelector('#mm-continue li', { timeout: 10000 });
-    await other.screenshot({ path: join(SHOTS, '18-continue.png') });
-    await other.click('#mm-continue li');
-    await other.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
-    const continued = await other.evaluate(() => window.otomig.game.network.lines.size);
-    check('the start screen offers Continue, which picks the game up again',
-      continued === loaded.lines, `${continued}`);
+    await other.click('#mm-play');
+    await other.waitForSelector('#ng-cached li', { timeout: 10000 });
+    await other.screenshot({ path: join(SHOTS, '18-areas.png') });
+    check('…offered under Areas on the new-game screen', await other.evaluate(() =>
+      document.querySelector('#ng-cached-wrap label').textContent === 'Areas'
+      && document.querySelectorAll('#ng-cached li').length === 1));
     check('…with no errors in that browser', otherErrors.length === 0, otherErrors.join(' | '));
     await fresh.close();
   }
@@ -1944,32 +1951,33 @@ try {
     check('…and unmuting starts it again', await page.evaluate(() => window.otomig.soundtrack.state.song !== null));
     await page.evaluate((speed) => window.otomig.game.clock.setSpeedIndex(speed), wasSpeed);
 
-    const before = await page.evaluate(() => window.otomig.game.network.lines.size);
+    // Leaving for the start screen asks first while anything is unsaved.
+    await page.evaluate(() => window.otomig.game.bulldoze([...window.otomig.game.network.lines.values()].at(-1)));
     await page.click('#s-menu');
     await page.click('#s-main-menu');
+    const asking = await page.evaluate(() => ({
+      text: document.getElementById('s-main-menu').textContent,
+      stayed: Boolean(window.otomig) && !document.getElementById('game-menu').hidden,
+    }));
+    check('Main menu, with unsaved changes, asks first and stays', /Not saved/.test(asking.text) && asking.stayed,
+      JSON.stringify(asking));
+    await page.keyboard.press('Escape');
+    check('…and closing the menu puts the button back', await page.evaluate(() =>
+      document.getElementById('s-main-menu').textContent === 'Back to main menu'));
+    await page.click('#s-menu');
+    await page.click('#s-main-menu');
+    await page.click('#s-main-menu');
     await page.waitForSelector('#mm-play', { timeout: 10000 });
+    check('…and a second click goes', true);
+
+    // Carry on from a save file from the start screen.
     await page.click('#mm-load');
-    await page.waitForSelector('#mm-continue li', { timeout: 10000 });
-
-    // Each save has a red bin: a first click arms it, a second deletes.
-    const saveCount = () => page.evaluate(() => document.querySelectorAll('#mm-continue li').length);
-    const saves = await saveCount();
-    await page.click('#mm-continue li:last-child .mm-bin');
-    const armed = { count: await saveCount(), armed: await page.evaluate(() =>
-      document.querySelector('#mm-continue li:last-child .mm-bin').classList.contains('armed')) };
-    await page.click('#mm-continue li:last-child .mm-bin');
-    await page.waitForFunction((n) => document.querySelectorAll('#mm-continue li').length === n - 1, saves,
-      { timeout: 5000 }).catch(() => {});
-    check('a save\'s bin asks first, then deletes it, without loading it',
-      saves >= 2 && armed.count === saves && armed.armed && await saveCount() === saves - 1
-        && await page.evaluate(() => !window.otomig), JSON.stringify({ saves, armed, now: await saveCount() }));
-
-    await page.click('#mm-continue li');
+    await page.setInputFiles('#mm-file', savedFile);
     await page.waitForFunction(() => window.otomig?.map?.loaded?.(), null, { timeout: 60000 });
     check('…and the menu music stops once a game is under way',
       await page.evaluate(() => !window.otomigMenu.musicState().wanted));
-    check('Back to main menu saves first, so Continue carries on where it left off',
-      await page.evaluate((n) => window.otomig.game.network.lines.size === n, before));
+    check('Load on the start screen carries on from a save file',
+      await page.evaluate((n) => window.otomig.game.network.lines.size === n, savedLines));
   }
 
   // ─── Ferries, on a small island region of their own ───────────────────────

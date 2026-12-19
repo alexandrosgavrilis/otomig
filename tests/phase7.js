@@ -753,8 +753,8 @@ export async function runSaveFileTests(check, near) {
 
   const plainFile = await decodeSaveFile(new Blob([JSON.stringify(data)]));
   check('an uncompressed save file opens too', plainFile.format === FILE_FORMAT);
-  check('a save from before files carried their map says where to find it',
-    (await restore({ ...game.toJSON('nowhere') })).error === 'regionMissing');
+  check('a browser save from before Dec 19 2026, without its map, is refused as not a save file',
+    (await restore({ ...game.toJSON('nowhere') })).error === 'badFile');
   check('anything else is refused as not a save', (await restore({ hello: 1 })).error === 'badFile');
 }
 

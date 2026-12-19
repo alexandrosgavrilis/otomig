@@ -17,9 +17,7 @@ import {
 } from './render/overlay.js';
 import { mountProfile } from './render/profile.js';
 import { Game } from './sim/game.js';
-import {
-  autosave, saveGame, loadGame, newestSaveOf, exportSaveFile, importSaveFile,
-} from './model/save.js';
+import { exportSaveFile, importSaveFile } from './model/save.js';
 import { mountNewGame } from './ui/new-game.js';
 import { mountHud, mountLegend } from './ui/hud.js';
 import { mountToolbar, wireMapInteraction } from './ui/toolbar.js';
@@ -40,10 +38,7 @@ const app = document.getElementById('app');
 let stopCurrent = null;
 showMainMenu();
 
-/**
- * The main menu: PLAY goes on to choosing a place; LOAD carries on with a
- * save in this browser or a save file.
- */
+/** The main menu: PLAY goes on to choosing a place; LOAD opens a save file. */
 function showMainMenu() {
   stopCurrent?.();
   const leave = new AbortController();
@@ -74,9 +69,8 @@ function showSetup() {
  * @param {Game} [loaded] a game rebuilt from a save
  */
 function startGame(region, loaded = null) {
-  // A load replaces the screen. Without stopping the old one, its frame loop,
-  // monthly autosave and keyboard handlers all kept running: Space paused
-  // twice (doing nothing) and the abandoned game could overwrite the autosave.
+  // A load replaces the screen. Without stopping the old one, its frame loop
+  // and keyboard handlers all kept running: Space paused twice (doing nothing).
   stopCurrent?.();
   stopMenuMusic();
   const shutdown = new AbortController();
@@ -108,8 +102,6 @@ function startGame(region, loaded = null) {
           <hr id="s-continue-rule" hidden />
           <button type="button" id="s-save">${STRINGS.saves.save}</button>
           <button type="button" id="s-load">${STRINGS.saves.load}</button>
-          <button type="button" id="s-export">${STRINGS.saves.export}</button>
-          <button type="button" id="s-import">${STRINGS.saves.import}</button>
           <hr />
           <button type="button" id="s-audio"></button>
           <button type="button" id="s-music"></button>
@@ -193,8 +185,9 @@ function startGame(region, loaded = null) {
     window.otomig = { game, region, map, overlay, sound, soundtrack, frame: game.frame };
   });
 
-  wireSaveButtons(game, regionKey, panels, hud);
-  const menu = wireGameMenu(game, regionKey, sound, shutdown.signal);
+  const unsaved = trackUnsaved(game, shutdown.signal);
+  wireSaveButtons(game, regionKey, panels, unsaved);
+  const menu = wireGameMenu(game, sound, unsaved, shutdown.signal);
   const pause = wirePauseScreen(game, hud, menu, soundtrack, shutdown.signal);
   wireKeyboard(game, toolbar, panels, hud, tuning, pause, (message) => showFeedback(message), shutdown.signal);
 
@@ -204,14 +197,6 @@ function startGame(region, loaded = null) {
     if (game.network.version === lastHeatVersion) return;
     lastHeatVersion = game.network.version;
     if (map.getLayer('heat')) setHeatMapData(map, region, game.demand.unserved);
-  });
-
-  // Autosave on the in-game month boundary.
-  let lastMonth = game.clock.month;
-  game.onTick(() => {
-    if (game.clock.month === lastMonth) return;
-    lastMonth = game.clock.month;
-    autosave(game, regionKey);
   });
 
   // The panel follows the game every tick: a selection re-renders, the
@@ -317,13 +302,16 @@ const COG_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="t
 /**
  * The cog's menu: saving and loading, the sound switches, and back to the
  * start screen (Alex, Oct 18 2026). It closes on a choice, a click anywhere
- * else, or Esc.
+ * else, or Esc — except a first click on a way out of an unsaved game, which
+ * keeps it open to ask (see `trackUnsaved`).
  */
-function wireGameMenu(game, regionKey, sound, signal) {
+function wireGameMenu(game, sound, unsaved, signal) {
   const $ = (id) => document.getElementById(id);
   const cog = $('s-menu');
   const menu = $('game-menu');
   const setOpen = (open) => {
+    // Closing puts back a way out that was asking about unsaved changes.
+    if (!open) unsaved.disarm();
     menu.hidden = !open;
     cog.setAttribute('aria-expanded', String(open));
     cog.classList.toggle('on', open);
@@ -340,7 +328,8 @@ function wireGameMenu(game, regionKey, sound, signal) {
   // pause screen, which the menu belongs to while it is up.
   let pauseMode = false;
   menu.addEventListener('click', (event) => {
-    if (event.target.closest('button') && !pauseMode) setOpen(false);
+    const button = event.target.closest('button');
+    if (button && !pauseMode && !button.classList.contains('armed')) setOpen(false);
   });
   window.addEventListener('pointerdown', (event) => {
     if (!menu.hidden && !event.target.closest('#game-menu, #s-menu')) setOpen(false);
@@ -352,11 +341,8 @@ function wireGameMenu(game, regionKey, sound, signal) {
   $('s-audio').addEventListener('click', () => { sound.setMuted(!sound.muted); labels(); });
   $('s-music').addEventListener('click', () => { setMusicMuted(!loadAudioSettings().musicMuted); labels(); });
   $('s-theme').addEventListener('click', () => { toggleTheme(); labels(); });
-  // Saved first, so leaving loses nothing: Continue on the start screen
-  // picks the game up again.
-  $('s-main-menu').addEventListener('click', async () => {
-    await autosave(game, regionKey);
-    showMainMenu();
+  $('s-main-menu').addEventListener('click', (event) => {
+    if (unsaved.confirm(event.currentTarget, STRINGS.saves.leaveUnsaved)) showMainMenu();
   });
 
   return {
@@ -408,43 +394,86 @@ function wirePauseScreen(game, hud, menu, soundtrack, signal) {
   return { get shown() { return shown; }, resume };
 }
 
-function wireSaveButtons(game, regionKey, panels, hud) {
+/**
+ * Whether the game has changed since it was last saved, started or opened
+ * (Alex, Dec 19 2026: with no autosave, warn before leaving a game with
+ * unsaved changes). Changed means its save would differ: the network, the
+ * money, the calendar. Compared only when the player tries to leave.
+ *
+ * A way out of an unsaved game — Load, Main menu — asks as a bin does: the
+ * first click turns it red and says what would be lost, a second goes. Closing
+ * or reloading the tab asks through the browser's own dialog.
+ */
+function trackUnsaved(game, signal) {
+  const snapshot = () => JSON.stringify(game.toJSON(''));
+  // Taken after the first tick: one tick of a paused game settles state
+  // that no player did anything to.
+  let saved = null;
+  const settle = game.onTick(() => { saved = snapshot(); settle(); });
+  const changed = () => !game.economy.gameOver && saved !== null && snapshot() !== saved;
+  const armed = new Map();
+
+  window.addEventListener('beforeunload', (event) => {
+    if (changed()) event.preventDefault();
+  }, { signal });
+
+  return {
+    /** The game as it is now has been saved. */
+    markSaved() { saved = snapshot(); },
+    /**
+     * Whether to go ahead with leaving through `button`: yes when nothing is
+     * unsaved or the button was already asked; otherwise arm it.
+     */
+    confirm(button, question) {
+      if (armed.has(button) || !changed()) {
+        this.disarm();
+        return true;
+      }
+      armed.set(button, button.textContent);
+      button.classList.add('armed', 'danger');
+      button.textContent = question;
+      return false;
+    },
+    /** Put armed buttons back as they were. */
+    disarm() {
+      for (const [button, text] of armed) {
+        button.textContent = text;
+        button.classList.remove('armed');
+        if (button.id !== 's-main-menu') button.classList.remove('danger');
+      }
+      armed.clear();
+    },
+  };
+}
+
+function wireSaveButtons(game, regionKey, panels, unsaved) {
   const $ = (id) => document.getElementById(id);
   const toast = (message) => showFeedback(message, { x: window.innerWidth - 150, y: window.innerHeight - 70 });
 
   $('s-finances').addEventListener('click', () => panels.showFinances());
 
+  // Save: the whole game — network, money and the map — as one file.
   $('s-save').addEventListener('click', async () => {
+    toast(STRINGS.saves.saving);
     try {
-      await saveGame(game, regionKey);
-      toast(STRINGS.saves.saved);
+      await exportSaveFile(game, regionKey);
+      unsaved.markSaved();
     } catch (error) {
       toast(`${STRINGS.saves.failed} ${error.message}`);
     }
   });
 
-  // Load this region's newest save, manual or auto.
-  $('s-load').addEventListener('click', async () => {
-    const slot = await newestSaveOf(regionKey);
-    if (!slot) { toast(STRINGS.saves.noSave); return; }
-    const result = await loadGame(slot);
-    if (result.error) { toast(STRINGS.saves[result.error] || result.error); return; }
-    // Reloading rebuilds the whole screen, which is simpler and less
-    // error-prone than swapping a live Game out from under the renderer.
-    startGame(result.game.region, result.game);
-    toast(STRINGS.saves.loaded);
+  // Load: open a save file, in place of this game.
+  $('s-load').addEventListener('click', (event) => {
+    if (unsaved.confirm(event.currentTarget, STRINGS.saves.loadUnsaved)) $('s-file').click();
   });
-
-  $('s-export').addEventListener('click', async () => {
-    toast(STRINGS.saves.exporting);
-    await exportSaveFile(game, regionKey);
-  });
-  $('s-import').addEventListener('click', () => $('s-file').click());
   $('s-file').addEventListener('change', async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const result = await importSaveFile(file);
     if (result.error) { toast(STRINGS.saves[result.error] || result.error); return; }
+    // Reloading rebuilds the whole screen, which is simpler and less
+    // error-prone than swapping a live Game out from under the renderer.
     startGame(result.game.region, result.game);
     toast(STRINGS.saves.loaded);
   });
