@@ -120,6 +120,14 @@ Not legal advice — the OSMF's licence pages and community guidelines are the r
 
 To decide: the five places and their goals; whether levels sit on the main menu (*Challenges*) or among the Areas; whether a level's map is the 5 km minimum or smaller.
 
+**Alex, Dec 31 2026:** *"in future updates, add pre-loaded overpass maps as levels, potentially with ridership goals. Major cities for example. Just like mini-metro."* — so levels are wanted, major cities among them, goals likely ridership.
+
+**What is already in place for it** (Dec 31): the import can build a region from a supplied Overpass file instead of asking any server (`REGION.OVERPASS_SOURCE = 'file'`, `buildFileQuery`, `readOverpassFile`, the worker's `overpassFile`), and a save file already carries a whole region. So a level can ship in one of two forms:
+- **a ready `.otomig` file** (region, and optionally a starting network) — opens instantly and fully offline through `restore`, nothing fetched at all; about 4 MB for 6 km of central Athens. It has to be rebuilt if `REGION.IMPORT_VERSION` moves on, or carried by the region migrations as Alex's files are. **The likely choice.**
+- **the square's Overpass file** — the game builds the region from it as file mode does, so it always matches the current import, but still fetches elevation and Overture at play time, and a city's raw Overpass JSON is tens of MB.
+
+Either way the files can live, like the soundtrack, in a repository of their own served by Pages, so this one stays small; with the ODbL notice of the list above. What is new to build: the level list and its menu, the goals (a `goals` block beside the save: riders a day, coverage, passengers, months, money), checking them from figures the game already tracks, and saying so when one is met.
+
 ---
 
 ## 7. Suggested order
