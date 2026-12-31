@@ -6,7 +6,11 @@ You draw bus, tram, metro, train and ferry lines. Passengers appear where people
 
 **Status:** every phase of the build plan is in (0–6 of 7, the seventh being polish) — region import, base map, the bus core loop (lines, passengers, transfers, money, save/load), trams with on-street track and off-road dragged segments, metro and train on track built through waypoints, the full economy (loans, the fare slider, a finance panel that adds up), and existing railways as free, ready-made track with intercity service. Ferries, the fifth mode, sail routes the game finds over the water between ramps the player puts on low roads at the shore. Wherever track leaves the street, the terrain decides where it tunnels and bridges, and a height-profile strip shows why while you draw. The import is verified against live OpenStreetMap data: a 5 km slice of central Athens imports in about 20 seconds and two Overpass requests. Since Dec 19 it is leaner and quicker: a city network plays without hitches and a paused game sits idle. Next are features that make it more fun — see [HANDOFF.md](HANDOFF.md).
 
-## Running it
+## Playing it
+
+**Online: [alexandrosgavrilis.github.io/otomig](https://alexandrosgavrilis.github.io/otomig/)** — GitHub Pages serves `main` as it is, so every push is the new version a minute or two later. Pages lets a browser keep a file for up to 10 minutes, so right after an update a hard refresh (Ctrl+Shift+R) makes sure no old module is mixed with new ones.
+
+## Running it locally
 
 No build step and no dependencies to install.
 
@@ -66,7 +70,7 @@ The game follows the OSMF usage policies for [tiles](https://operations.osmfound
 
 **When overpass-api.de is busy**, the import asks the other keyless public Overpass servers in turn — VK Maps, Private.coffee, and dresel.systems' continent servers where they cover the region — and keeps using whichever answers (HISTORY.md §48).
 
-**Before hosting this publicly** — on GitHub Pages or anywhere else — note that Overpass asks regularly-running applications to stay under about 100 queries and 10 MB a day. A dense 6 km import transfers about 7 MB and a 15 km one about 34 MB, so a single large import can reach that on its own. One person importing a few regions is well inside casual use (10,000 queries and 1 GB a day); a public deployment where strangers import regions is not, and would need its own Overpass instance.
+**Hosted publicly on GitHub Pages since Dec 31 2026** — so note that Overpass asks regularly-running applications to stay under about 100 queries and 10 MB a day. A dense 6 km import transfers about 7 MB and a 15 km one about 34 MB, so a single large import can reach that on its own. One person importing a few regions is well inside casual use (10,000 queries and 1 GB a day); a public deployment where strangers import regions is not, and would need its own Overpass instance. Opening a save file or a cached Area costs Overpass nothing, and the test region needs no network at all.
 
 ## Documents
 
