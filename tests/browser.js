@@ -57,7 +57,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 // new-game screen will fail in a sandbox with no network, and that is expected,
 // so network noise from known external hosts is filtered out.
 const EXTERNAL = ['tile.openstreetmap.org', 'nominatim.openstreetmap.org',
-  's3.amazonaws.com', 'overpass-api.de'];
+  's3.amazonaws.com', 'overpass-api.de', 'overpass.private.coffee', 'maps.vk.com', 'maps.mail.ru',
+  'dresel.systems'];
 const isExternal = (text) => EXTERNAL.some((host) => text.includes(host));
 
 const consoleErrors = [];
@@ -2096,6 +2097,52 @@ try {
     check('the ferry is drawn as the boat: a pale bow block and a dark bridge in its colour',
       drawn.pale > 3 && drawn.dark > 3 && drawn.moved, JSON.stringify(drawn));
     await island.screenshot({ path: join(SHOTS, '19-ferry.png') });
+    await context.close();
+  }
+
+  // ─── The player's own Overpass file (REGION.OVERPASS_SOURCE 'file') ───────
+  {
+    // Alex, Dec 31 2026: with many players, the game would ask Overpass
+    // nothing — the player runs the square's query once and opens the file.
+    // A context of its own, switched before the new-game screen mounts.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+    const filePage = await context.newPage();
+    const fileErrors = [];
+    filePage.on('pageerror', (error) => fileErrors.push(String(error)));
+    let overpassAsked = 0;
+    filePage.on('request', (request) => { if (/\/api\/interpreter/.test(request.url())) overpassAsked++; });
+    await filePage.goto(BASE, { waitUntil: 'load' });
+    await filePage.waitForSelector('#mm-play', { timeout: 10000 });
+    await filePage.evaluate(async () => { (await import('/config.js')).REGION.OVERPASS_SOURCE = 'file'; });
+    await filePage.click('#mm-play');
+    await filePage.waitForSelector('#ng-copy-query', { timeout: 10000 });
+    check('in file mode the new-game screen offers the query and a file, not an import',
+      await filePage.textContent('#ng-import') === 'Open the Overpass file'
+        && await filePage.isVisible('#ng-copy-query'));
+
+    await filePage.click('#ng-copy-query');
+    const copied = await filePage.evaluate(async () => ({
+      box: document.getElementById('ng-query').value,
+      clipboard: await navigator.clipboard.readText().catch(() => ''),
+    }));
+    check('…and copying it gives the one query for this square',
+      /\[out:json\]/.test(copied.box) && /way\["building"\]/.test(copied.box) && copied.clipboard === copied.box,
+      copied.box.slice(0, 80));
+
+    const openFile = async (name, contents) => {
+      const [chooser] = await Promise.all([filePage.waitForEvent('filechooser'), filePage.click('#ng-import')]);
+      await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(contents) });
+      await filePage.waitForSelector('#ng-error:not([hidden])', { timeout: 10000 }).catch(() => {});
+      return filePage.evaluate(() => document.getElementById('ng-error').textContent);
+    };
+    check('a file that is not Overpass data is refused in words',
+      /not Overpass data/.test(await openFile('notes.json', '{"hello": 1}')));
+    const elsewhere = JSON.stringify({ elements: [{ type: 'node', id: 1, lon: -0.12, lat: 51.5 }] });
+    check('…as is a file for another place',
+      /another place/.test(await openFile('london.json', elsewhere)));
+    check('…and no Overpass server was asked anything', overpassAsked === 0, `${overpassAsked} requests`);
+    check('…with no errors on the page', fileErrors.length === 0, fileErrors.join(' | '));
     await context.close();
   }
 

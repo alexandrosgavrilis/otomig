@@ -19,7 +19,7 @@ import {
 } from '../model/region.js';
 import {
   parseResponses, buildGraph, classifyBuilding, fetchChunk, fetchChunkAdaptive, wayRing,
-  buildMainQuery, buildBuildingQuery, overpassServers, resetOverpassServers,
+  buildMainQuery, buildBuildingQuery, overpassServers, resetOverpassServers, buildFileQuery, readOverpassFile,
 } from '../data/overpass.js';
 import { processBuildings } from '../model/population.js';
 import { tileXY, tileNW, buildContours, buildSeaPolygons, sampleTilesToGrid } from '../data/terrain.js';
@@ -276,6 +276,46 @@ REGION.OVERPASS_RETRY_MS = 1;
 
 REGION.OVERPASS_RETRY_MS = shippedRetryMs;
 
+// ─── Overpass from the player's own file (REGION.OVERPASS_SOURCE 'file') ─────
+
+{
+  // Alex, Dec 31 2026: should OTOMIG ever have many players, they run the
+  // square's query once themselves and open the file; the game asks nothing.
+  const box = [23.60, 37.90, 23.66, 37.95];
+  const query = buildFileQuery(box);
+  check('the file query is one query: one header, the main query and then the buildings',
+    (query.match(/\[out:json\]/g) || []).length === 1
+      && query.includes(buildMainQuery(box).split('\n').slice(1).join('\n'))
+      && query.trimEnd().endsWith(buildBuildingQuery(box).split('\n').slice(1).join('\n'))
+      && query.includes(`[timeout:${REGION.OVERPASS_FILE_TIMEOUT_S}]`), query);
+
+  // A small square's worth, as Overpass answers: a street with its nodes, a building inline.
+  const node = (id, lon, lat) => ({ type: 'node', id, lon, lat });
+  const street = { type: 'way', id: 10, nodes: [1, 2, 3], tags: { highway: 'residential', name: 'Odos' } };
+  const house = { type: 'way', id: 20, tags: { building: 'house' }, nodes: [4, 5, 6, 7, 4],
+    geometry: [[23.621, 37.921], [23.6212, 37.921], [23.6212, 37.9212], [23.621, 37.9212], [23.621, 37.921]]
+      .map(([lon, lat]) => ({ lon, lat })) };
+  const mainPart = { elements: [street, node(1, 23.61, 37.92), node(2, 23.62, 37.92), node(3, 23.63, 37.92)] };
+  const buildingPart = { elements: [house] };
+  const file = { version: 0.6, generator: 'Overpass API', elements: [...mainPart.elements, ...buildingPart.elements] };
+
+  const fromFile = parseResponses(readOverpassFile(file, box));
+  const fromServers = parseResponses([mainPart, buildingPart]);
+  check('a file of the one query parses as the chunked answers do',
+    fromFile.roadWays.length === 1 && fromFile.buildingWays.length === 1
+      && fromFile.roadWays.length === fromServers.roadWays.length
+      && fromFile.buildingWays.length === fromServers.buildingWays.length
+      && fromFile.nodes.size === fromServers.nodes.size,
+    JSON.stringify({ file: [fromFile.roadWays.length, fromFile.buildingWays.length, fromFile.nodes.size],
+      servers: [fromServers.roadWays.length, fromServers.buildingWays.length, fromServers.nodes.size] }));
+
+  const refusal = (data, bbox = box) => { try { readOverpassFile(data, bbox); return ''; } catch (error) { return error.message; } };
+  check('a file that is not Overpass data is refused in words', /not Overpass data/.test(refusal({ hello: 1 })));
+  check('…as is a query that gave up', /did not finish/.test(refusal({ elements: [], remark: 'runtime error: Query timed out' })));
+  check('…and one with nothing in it', /no map data/.test(refusal({ elements: [] })));
+  check('…and another place\'s data', /another place/.test(refusal(file, [21.7, 38.2, 21.8, 38.3])));
+}
+
 // ─── Overpass: every public server, in turn ───────────────────────────────────
 
 {
@@ -284,8 +324,14 @@ REGION.OVERPASS_RETRY_MS = shippedRetryMs;
   // asked first from then on.
   const box = [23.7, 37.9, 23.8, 38.0];
   const servers = overpassServers(box);
-  check('several public servers may be asked, the main one first',
-    servers.length >= 5 && servers[0] === 'https://overpass-api.de/api/interpreter', servers.join(' '));
+  // Alex, Dec 31 2026: the servers that welcome apps first; overpass-api.de,
+  // "for use by the OSM community only", last.
+  const fossgis = servers.filter((url) => url.includes('overpass-api.de'));
+  check('several public servers may be asked, the one welcoming any project first',
+    servers.length >= 5 && servers[0] === 'https://overpass.private.coffee/api/interpreter', servers.join(' '));
+  check('…and overpass-api.de only as the last resort, after every other',
+    fossgis.length > 0 && servers.slice(-fossgis.length).every((url) => url.includes('overpass-api.de')),
+    servers.join(' '));
   check('a server holding only Europe is asked for a Greek region',
     servers.includes('https://ovp.dresel.systems/api/interpreter'));
   check('…but not for one near Moscow, nor across the Mediterranean in Tunis',

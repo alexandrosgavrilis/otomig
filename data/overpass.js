@@ -120,6 +120,63 @@ way["building"](${bboxQL(bbox)});
 out geom;`;
 }
 
+/**
+ * Everything an import needs from Overpass for a square, as one query a
+ * player can run themselves — the main query and the buildings, one after
+ * the other — for REGION.OVERPASS_SOURCE 'file'. One query, not chunks: a
+ * person running it once can wait, where the game cannot.
+ *
+ * @param {[number,number,number,number]} bbox [west, south, east, north]
+ */
+export function buildFileQuery(bbox) {
+  const main = buildMainQuery(bbox).replace(/^\[out:json\]\[timeout:\d+\];\n/, '');
+  const buildings = buildBuildingQuery(bbox).replace(/^\[out:json\]\[timeout:\d+\];\n/, '');
+  return `[out:json][timeout:${REGION.OVERPASS_FILE_TIMEOUT_S}];
+${main}
+${buildings}`;
+}
+
+/**
+ * A player's Overpass file, checked and ready for `parseResponses`, or an
+ * error saying in words what is wrong with it: not Overpass's JSON, a query
+ * that gave up (Overpass says so in a `remark`, with HTTP 200), nothing in
+ * it, or data for somewhere other than this square.
+ *
+ * @param {unknown} data the file, parsed
+ * @param {[number,number,number,number]} bbox the square it should cover
+ * @returns {Object[]} responses, as `fetchChunk` would give them
+ */
+export function readOverpassFile(data, bbox) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.elements)) {
+    throw new Error('That file is not Overpass data. Run the query and save its result as JSON (raw data).');
+  }
+  if (data.remark && /error|timed out|out of memory/i.test(data.remark)) {
+    throw new Error(`The query did not finish: ${data.remark}. Run it again, or try a smaller square.`);
+  }
+  if (data.elements.length === 0) {
+    throw new Error('That file holds no map data. Was the query run for this square?');
+  }
+  // Where its points are: nodes, and the geometry of ways given inline.
+  const [west, south, east, north] = bbox;
+  const padLon = (east - west) * 0.1;
+  const padLat = (north - south) * 0.1;
+  let points = 0;
+  let inside = 0;
+  const count = (lon, lat) => {
+    points++;
+    if (lon >= west - padLon && lon <= east + padLon && lat >= south - padLat && lat <= north + padLat) inside++;
+  };
+  for (const element of data.elements) {
+    if (element.type === 'node' && Number.isFinite(element.lon)) count(element.lon, element.lat);
+    for (const point of element.geometry || []) if (point && Number.isFinite(point.lon)) count(point.lon, point.lat);
+  }
+  if (points === 0 || inside / points < REGION.OVERPASS_FILE_MIN_INSIDE) {
+    throw new Error('That file is for another place: hardly any of it lies in this square. '
+      + 'Copy the query for this square and run it again.');
+  }
+  return [data];
+}
+
 /** The server that answered last, asked first next time. */
 let lastGood = null;
 

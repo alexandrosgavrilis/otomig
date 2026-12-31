@@ -44,6 +44,12 @@ export const STRINGS = {
     difficulty: 'Difficulty',
 
     importButton: 'Import region',
+    /** REGION.OVERPASS_SOURCE 'file': the player runs the query and brings the file. */
+    copyQuery: 'Copy the Overpass query for this square',
+    queryCopied: 'Copied',
+    fileHint: 'Run it once at overpass-turbo.eu (Export → raw data) or with curl, '
+      + 'and save the result. Then open that file here — the game asks Overpass nothing itself.',
+    openOverpassFile: 'Open the Overpass file',
     starting: 'Starting import…',
     saving: 'Saving to cache…',
     loadedFromCache: 'Loaded from cache.',

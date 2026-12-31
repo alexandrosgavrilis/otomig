@@ -77,11 +77,20 @@ export const REGION = {
    */
   OVERPASS_HEAVY_RETRY_MAX: 1,
   /**
-   * Every keyless public Overpass server the import may ask, in order — the
-   * main one first, then the others when it is busy or down (Alex, Dec 18
-   * 2026, after a day of overpass-api.de answering 502). From the OSM wiki's
-   * list of public instances; each was checked to answer a browser (CORS)
-   * that day. Whichever last answered is asked first next time.
+   * Every keyless public Overpass server the import may ask, in order, each
+   * passed over for the next when it is busy or down (Alex, Dec 18 2026,
+   * after a day of overpass-api.de answering 502). From the OSM wiki's list
+   * of public instances; each was checked to answer a browser (CORS) that
+   * day. Whichever last answered is asked first next time.
+   *
+   * **The ones that welcome apps first, overpass-api.de last** (Alex, Dec 31
+   * 2026). Their policies, as the wiki gave them that day: Private.coffee
+   * "Feel free to use our service in any project, there is no rate limit in
+   * place" (tell them first of a large-scale project); VK Maps "no requests
+   * limitations"; dresel.systems four parallel queries per IP. overpass-api.de
+   * is "for use by the OSM community only", and its use in apps that only
+   * read OSM data "is strongly discouraged" — so it is only the last resort.
+   * See OVERPASS_SOURCE for what happens if OTOMIG ever has many players.
    *
    * `covers` limits a server holding only part of the world to regions that
    * lie wholly inside one of its boxes, [west, south, east, north]. The
@@ -90,12 +99,9 @@ export const REGION = {
    * region near a border simply does not use them.
    */
   OVERPASS_ENDPOINTS: [
-    { url: 'https://overpass-api.de/api/interpreter' },
-    { url: 'https://lz4.overpass-api.de/api/interpreter' },
-    { url: 'https://z.overpass-api.de/api/interpreter' },
+    { url: 'https://overpass.private.coffee/api/interpreter' },
     { url: 'https://maps.vk.com/osm/tools/overpass/api/interpreter' },
     { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter' },
-    { url: 'https://overpass.private.coffee/api/interpreter' },
     {
       url: 'https://ovp.dresel.systems/api/interpreter',
       // Europe: the north and west; Greece, Crete and western Turkey; southern
@@ -104,7 +110,34 @@ export const REGION = {
     },
     { url: 'https://ovp.dresel.systems/api-na/interpreter', covers: [[-170, 27.5, -66, 84]] },
     { url: 'https://ovp.dresel.systems/api-oc/interpreter', covers: [[112, -48, 180, -12]] },
+    { url: 'https://overpass-api.de/api/interpreter' },
+    { url: 'https://lz4.overpass-api.de/api/interpreter' },
+    { url: 'https://z.overpass-api.de/api/interpreter' },
   ],
+  /**
+   * Where an import gets its OpenStreetMap data (Alex, Dec 31 2026).
+   *
+   *   'servers' — the game asks the public Overpass servers itself, in
+   *               OVERPASS_ENDPOINTS' order.
+   *   'file'    — the player runs the game's query for their square once,
+   *               themselves (overpass-turbo.eu, or curl), and opens the file
+   *               it gives; the game then sends Overpass nothing at all.
+   *
+   * OTOMIG is a proof of concept and does not expect many players, so it
+   * asks the servers. Should it ever have many, switch this to 'file': the
+   * public servers are not meant as the backend of a public app, while a
+   * player's own one-off query is exactly what they are for. The rest of the
+   * import — elevation, Overture's buildings, contours — is the same either way.
+   */
+  OVERPASS_SOURCE: 'servers',
+  /** Seconds a player's own query may run, in 'file' mode: one query for the whole square. */
+  OVERPASS_FILE_TIMEOUT_S: 900,
+  /**
+   * A player's file must hold at least this share of its points inside the
+   * square (a little enlarged), or it is refused as another place's data.
+   * Roads that cross the edge bring some points from outside.
+   */
+  OVERPASS_FILE_MIN_INSIDE: 0.5,
   /**
    * Abort a chunk that never answers. `fetch` has no timeout of its own, so a
    * silently-dropped connection would hang the import forever behind a frozen

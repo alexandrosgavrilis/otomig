@@ -11,6 +11,7 @@
 
 import { REGION, NOMINATIM, SEASON_PROFILES, DIFFICULTY, ATTRIBUTION } from '../config.js';
 import { squareBbox } from '../model/region.js';
+import { buildFileQuery } from '../data/overpass.js';
 import { getGeocode, putGeocode, regionKey, getRegion, putRegion, listRegions } from '../data/cache.js';
 import { STRINGS } from './strings.js';
 
@@ -197,7 +198,15 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
         </div>
         <div class="ng-hint" id="ng-difficulty-hint">${STRINGS.difficultyHints[state.difficulty]}</div>
 
-        <button class="ng-go" id="ng-import">${STRINGS.newGame.importButton}</button>
+        ${REGION.OVERPASS_SOURCE === 'file' ? `
+        <div class="ng-file">
+          <button type="button" id="ng-copy-query">${STRINGS.newGame.copyQuery}</button>
+          <textarea class="ng-query" id="ng-query" readonly rows="4" hidden></textarea>
+          <div class="ng-hint">${STRINGS.newGame.fileHint}</div>
+        </div>
+        <button class="ng-go" id="ng-import">${STRINGS.newGame.openOverpassFile}</button>
+        <input type="file" id="ng-overpass-file" accept=".json,application/json" hidden />`
+    : `<button class="ng-go" id="ng-import">${STRINGS.newGame.importButton}</button>`}
         <div class="ng-progress" id="ng-progress" hidden>
           <div class="ng-bar"><div class="ng-bar-fill" id="ng-bar-fill"></div></div>
           <div class="ng-progress-text" id="ng-progress-text"></div>
@@ -371,7 +380,36 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
     $('ng-import').disabled = false;
   }
 
-  $('ng-import').addEventListener('click', async () => {
+  // Where the map's data comes from (REGION.OVERPASS_SOURCE): the game asks
+  // the public Overpass servers, or the player brings their own run of the
+  // square's query as a file, and the game asks Overpass nothing.
+  if (REGION.OVERPASS_SOURCE === 'file') {
+    $('ng-copy-query').addEventListener('click', async () => {
+      const query = buildFileQuery(squareBbox(state.lon, state.lat, state.sizeKm));
+      const box = $('ng-query');
+      box.value = query;
+      box.hidden = false;
+      box.select();
+      try {
+        await navigator.clipboard.writeText(query);
+        $('ng-copy-query').textContent = STRINGS.newGame.queryCopied;
+        setTimeout(() => { $('ng-copy-query').textContent = STRINGS.newGame.copyQuery; }, 1500);
+      } catch {
+        // The query is selected in the box; Ctrl+C still works.
+      }
+    });
+    $('ng-import').addEventListener('click', () => $('ng-overpass-file').click());
+    $('ng-overpass-file').addEventListener('change', (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = ''; // The same file, opened again, is a change too.
+      if (file) startImport(file);
+    });
+  } else {
+    $('ng-import').addEventListener('click', () => startImport());
+  }
+
+  /** Import the square — from the servers, or from the player's Overpass file. */
+  async function startImport(overpassFile = null) {
     $('ng-error').hidden = true;
     $('ng-import').disabled = true;
 
@@ -434,6 +472,7 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
     };
 
     worker.postMessage({
+      overpassFile,
       lon: state.lon,
       lat: state.lat,
       sizeKm: state.sizeKm,
@@ -442,7 +481,7 @@ export function mountNewGame(root, onReady, { onBack } = {}) {
       difficulty: state.difficulty,
       populationTotal: state.populationTotal,
     });
-  });
+  }
 
   // The fixture: a synthetic region, so the game is playable with no network.
   $('ng-fixture').addEventListener('click', async () => {

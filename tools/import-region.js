@@ -25,8 +25,9 @@
  * One import of one small region. Do not loop it.
  *
  * The import now asks the other public Overpass servers by itself when
- * overpass-api.de is busy (HISTORY.md §48). OVERPASS_MIRROR still sends
- * every query meant for overpass-api.de to one instance of your choosing;
+ * one is busy (HISTORY.md §48); since Dec 31 2026 overpass-api.de is the last
+ * one it asks. OVERPASS_MIRROR still sends any query meant for overpass-api.de
+ * to one instance of your choosing;
  * VK's worked on Dec 16 2026 when the others were down:
  *   OVERPASS_MIRROR=https://maps.mail.ru/osm/tools/overpass/api/interpreter node tools/import-region.js …
  */

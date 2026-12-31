@@ -207,6 +207,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 
 .ng-hint { font-size: 12px; color: var(--ink-soft); }
+/* REGION.OVERPASS_SOURCE 'file': the query to copy, and how to run it. */
+.ng-file { display: flex; flex-direction: column; gap: 6px; }
+.ng-query { width: 100%; font: 11px/1.4 ui-monospace, monospace; resize: vertical; }
 
 .ng-search { display: flex; gap: 6px; }
 .ng-search input { flex: 1; }

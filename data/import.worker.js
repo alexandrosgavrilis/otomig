@@ -4,7 +4,10 @@
  * tile decoding and marching-squares contours.
  *
  * Protocol — main thread posts one message:
- *   { lon, lat, sizeKm, name, season, difficulty, populationTotal }
+ *   { lon, lat, sizeKm, name, season, difficulty, populationTotal, overpassFile? }
+ * where `overpassFile`, a File the player opened, is their own run of the
+ * square's query (REGION.OVERPASS_SOURCE 'file'): then no Overpass server is
+ * asked anything.
  * and the worker posts back, in order:
  *   { type: 'progress', step, done, total, message }
  *   { type: 'done', region }      | { type: 'error', message }
@@ -16,7 +19,7 @@ import { buildingChunkCount, REGION } from '../config.js';
 import { LocalFrame, squareBbox, chunkBbox, serialiseRegion } from '../model/region.js';
 import {
   fetchChunkAdaptive, parseResponses, buildGraph, wayRing, relationRings,
-  buildMainQuery, buildBuildingQuery,
+  buildMainQuery, buildBuildingQuery, readOverpassFile,
 } from './overpass.js';
 import { buildHeightGrid, buildContours } from './terrain.js';
 import { joinCoastWays, seaFromCoastline, applySeaToTerrain } from './coastline.js';
@@ -73,15 +76,52 @@ function report(stepKey, done, total, message) {
 
 /**
  * @param {{lon:number, lat:number, sizeKm:number, name:string, season:string,
- *          difficulty:string, populationTotal:number}} request
+ *          difficulty:string, populationTotal:number, overpassFile?:Blob}} request
  * @param {(step:string, done:number, total:number, message?:string)=>void} onProgress
  * @returns {Promise<Object>} a JSON-safe region
  */
 export async function importRegion(request, onProgress) {
-  const { lon, lat, sizeKm, name, season, difficulty, populationTotal = 0 } = request;
+  const { lon, lat, sizeKm, name, season, difficulty, populationTotal = 0, overpassFile = null } = request;
   const bbox = squareBbox(lon, lat, sizeKm);
   const frame = new LocalFrame(bbox);
 
+  const responses = overpassFile
+    ? await readFile(overpassFile, bbox, onProgress)
+    : await fetchFromServers(bbox, sizeKm, onProgress);
+  const parsed = parseResponses(responses);
+
+  // A region with no roads is not a place you can run buses in, and in practice
+  // it never means "we picked an empty bit of sea" — it means every chunk came
+  // back empty and nothing noticed. Overpass used to manage that with HTTP 200
+  // responses carrying a `remark`; `fetchChunk` now rejects those, and this is
+  // the backstop. Failing here gives the player a message instead of a blank
+  // blue map they cannot do anything with.
+  if (parsed.roadWays.length === 0) {
+    throw new Error(overpassFile
+      ? 'No roads found in that file. Was the query run for this square?'
+      : 'No roads found in this area. If it is not genuinely empty, '
+        + 'Overpass may be overloaded — wait a minute and try again.');
+  }
+
+  return buildRegion({ parsed, bbox, frame, lon, lat, sizeKm, name, season, difficulty, populationTotal }, onProgress);
+}
+
+/** The player's own Overpass file, checked against the square. */
+async function readFile(file, bbox, onProgress) {
+  onProgress('roads', 0, 1, 'Reading the Overpass file');
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    throw new Error('That file is not Overpass data. Run the query and save its result as JSON (raw data).');
+  }
+  const responses = readOverpassFile(data, bbox);
+  onProgress('footprints', 1, 1);
+  return responses;
+}
+
+/** Everything from the public Overpass servers: the main query, then buildings in chunks. */
+async function fetchFromServers(bbox, sizeKm, onProgress) {
   // 1a. Roads, rail, water, stations and POI nodes — one request for the whole
   // region. These need `>;` node recursion so the road graph keeps real OSM
   // node ids, but they drag few nodes behind them, so even a 15 km box serves
@@ -103,19 +143,12 @@ export async function importRegion(request, onProgress) {
       chunks.length > 1 ? `Fetching buildings (${i + 1}/${chunks.length})` : undefined);
   }
 
-  const parsed = parseResponses(responses);
+  return responses;
+}
 
-  // A region with no roads is not a place you can run buses in, and in practice
-  // it never means "we picked an empty bit of sea" — it means every chunk came
-  // back empty and nothing noticed. Overpass used to manage that with HTTP 200
-  // responses carrying a `remark`; `fetchChunk` now rejects those, and this is
-  // the backstop. Failing here gives the player a message instead of a blank
-  // blue map they cannot do anything with.
-  if (parsed.roadWays.length === 0) {
-    throw new Error('No roads found in this area. If it is not genuinely empty, ' +
-      'Overpass may be overloaded — wait a minute and try again.');
-  }
-
+/** Everything after the OSM data: graphs, buildings, elevation, contours. */
+async function buildRegion({ parsed, bbox, frame, lon, lat, sizeKm, name, season, difficulty, populationTotal },
+  onProgress) {
   // 2. Road and rail graphs.
   onProgress('graph', 0, 1);
   const roads = buildGraph(parsed.roadWays, parsed.nodes, frame);
